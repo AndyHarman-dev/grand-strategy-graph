@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strategy timeline — moodboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Obsidian-like tokens. The plugin takes these from Obsidian's CSS variables (graph.css); here they are stand-ins. */
+:root, .theme-dark {
+  --background-primary: #1e1e1e;
+  --background-secondary: #262626;
+  --background-modifier-border: #363636;
+  --background-modifier-hover: #2f2f2f;
+  --text-normal: #dadada;
+  --text-muted: #a3a3a3;
+  --text-faint: #6f6f6f;
+  --interactive-accent: #8a5cf5;
+  --gs-ok: #08b94e; --gs-wait: #e0ac00; --gs-bad: #e93147; --gs-info: #086ddd; --gs-quiet: var(--text-faint);
+  --chart-ontime: #086ddd; --chart-late: #e93147;
+}
+.theme-light {
+  --background-primary: #ffffff;
+  --background-secondary: #f6f6f6;
+  --background-modifier-border: #e0e0e0;
+  --background-modifier-hover: #ececec;
+  --text-normal: #222;
+  --text-muted: #5c5c5c;
+  --text-faint: #9a9a9a;
+  --interactive-accent: #7b4fe0;
+  --chart-ontime: #0a64c8; --chart-late: #d42a3f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background-primary); color: var(--text-normal);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+header.page { padding: 28px 40px 8px; display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap; }
+header.page h1 { margin: 0; font-size: 26px; }
+header.page p { margin: 4px 0 0; color: var(--text-muted); max-width: 900px; }
+.theme-btn { margin-left: auto; }
+button, .chip { font: inherit; font-size: 12px; color: var(--text-normal); background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover, .chip:hover { background: var(--background-modifier-hover); }
+.chip.on { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
+kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--background-modifier-border); border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 4px; background: var(--background-secondary); }
+section.board { margin: 18px 40px 34px; }
+section.board > h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); margin: 0 0 4px; }
+section.board > .lede { color: var(--text-muted); margin: 0 0 12px; max-width: 980px; }
+.card { background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: 10px; padding: 14px 16px; }
+.grid { display: grid; gap: 14px; }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.g4 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.card h3 { margin: 0 0 6px; font-size: 14px; }
+.card p, .card li { color: var(--text-muted); font-size: 13px; }
+.card ul { margin: 6px 0 0; padding-left: 18px; }
+code, pre { font: 12px/1.5 ui-monospace, Menlo, monospace; }
+pre { margin: 0; white-space: pre; overflow-x: auto; }
+.add { color: var(--gs-ok); } .del { color: var(--gs-bad); } .cm { color: var(--text-faint); }
+.tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--background-modifier-border); color: var(--text-muted); margin-left: 6px; }
+.tag.new { color: var(--interactive-accent); border-color: var(--interactive-accent); }
+
+/* ---------- Timeline view ---------- */
+.view { position: relative; border: 1px solid var(--background-modifier-border); border-radius: 10px; overflow: hidden;
+  background: var(--background-primary); user-select: none; }
+.toolbar { display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); flex-wrap: wrap; }
+.toolbar .sep { width: 10px; }
+.toolbar .hint { margin-left: auto; color: var(--text-faint); font-size: 12px; background: var(--background-primary); padding: 2px 6px; border-radius: 6px; }
+svg.tl { display: block; width: 100%; touch-action: none; }
+svg text { fill: var(--text-normal); font-size: 12px; }
+.ruler-bg { fill: var(--background-secondary); }
+.tick-major { stroke: var(--background-modifier-border); }
+.tick-minor { stroke: var(--background-modifier-border); opacity: .45; }
+.weekend { fill: var(--text-faint); opacity: .05; }
+.ruler-top { fill: var(--text-normal); font-weight: 600; font-size: 12px; }
+.ruler-bot { fill: var(--text-muted); font-size: 11px; }
+.today-line { stroke: var(--interactive-accent); stroke-width: 1.5; }
+.today-label { fill: #fff; font-size: 11px; font-weight: 600; }
+.frame-band { fill: var(--text-faint); opacity: .04; stroke: var(--background-modifier-border); stroke-dasharray: 4 3; }
+.frame-label { fill: var(--text-muted); font-size: 11px; font-weight: 600; }
+.bar { --c: var(--gs-quiet); cursor: grab; }
+.bar.locked { cursor: default; }
+.bar rect.body { fill: color-mix(in srgb, var(--c) 14%, var(--background-secondary)); stroke: var(--c); stroke-width: 1; rx: 6; }
+.bar rect.progress { fill: color-mix(in srgb, var(--c) 30%, var(--background-secondary)); }
+.bar.active { --c: var(--interactive-accent); } .bar.active rect.body { stroke-width: 2; }
+.bar.won { --c: var(--gs-ok); } .bar.killed { --c: var(--gs-bad); opacity: .8; }
+.bar.killed .title { text-decoration: line-through; }
+.bar.dormant { opacity: .7; } .bar.dormant rect.body { stroke-dasharray: 5 3; }
+.bar.extended { --c: var(--gs-info); }
+.bar.conflict rect.body { stroke: var(--gs-bad); stroke-width: 2; }
+.bar .id { fill: var(--text-muted); font-size: 10px; }
+.bar .title { font-size: 12px; }
+.bar .handle { fill: transparent; cursor: ew-resize; }
+.bar:hover .handle { fill: color-mix(in srgb, var(--c) 45%, transparent); }
+.over-est { fill: url(#hatch-wait); }
+.over-dl { fill: url(#hatch-bad); }
+.dl-flag line { stroke: var(--text-normal); stroke-width: 1.5; }
+.dl-flag path { fill: var(--text-normal); }
+.dl-flag.old line { stroke: var(--text-faint); stroke-dasharray: 2 2; } .dl-flag.old path { fill: var(--text-faint); }
+.ghost { fill: none; stroke: var(--text-faint); stroke-dasharray: 3 3; rx: 6; }
+.edge { fill: none; stroke: var(--text-muted); stroke-width: 1.2; }
+.edge.next { stroke-dasharray: 2 3; }
+.edge.serves { stroke: var(--text-faint); stroke-dasharray: 6 4; }
+.edge.bad { stroke: var(--gs-bad); stroke-width: 2; stroke-dasharray: 5 3; }
+.milestone path { fill: color-mix(in srgb, var(--gs-wait) 25%, var(--background-secondary)); stroke: var(--gs-wait); stroke-width: 2; }
+.milestone.reached path { stroke: var(--gs-ok); fill: color-mix(in srgb, var(--gs-ok) 25%, var(--background-secondary)); }
+.assume path { stroke-width: 1.5; fill: var(--background-primary); stroke-dasharray: 2 1.5; }
+.assume.unverified path { stroke: var(--gs-wait); } .assume.confirmed path { stroke: var(--gs-ok); } .assume.falsified path { stroke: var(--gs-bad); }
+.assume text { font-size: 10px; fill: var(--text-muted); }
+.horizon-bg { fill: var(--background-secondary); stroke: var(--background-modifier-border); }
+.fp rect { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-secondary)); stroke: var(--interactive-accent); stroke-width: 1.5; }
+.fp text { font-size: 12px; font-weight: 600; }
+.warn-badge circle { fill: var(--gs-bad); } .warn-badge text { fill: #fff; font-size: 10px; font-weight: 700; }
+.tip { position: absolute; pointer-events: none; z-index: 5; background: var(--background-secondary); border: 1px solid var(--background-modifier-border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.35); display: none; min-width: 180px; }
+.tip b { display: block; margin-bottom: 4px; } .tip .row { display: flex; justify-content: space-between; gap: 14px; color: var(--text-muted); }
+.tip .row span:last-child { color: var(--text-normal); font-variant-numeric: tabular-nums; }
+.writes { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.writes .card { min-height: 120px; }
+.writes pre { max-height: 220px; overflow: auto; }
+.smell { color: var(--gs-bad); }
+
+/* ---------- Anatomy ---------- */
+.anat svg { width: 100%; height: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 18px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+
+/* ---------- Stats ---------- */
+.tile .k { color: var(--text-muted); font-size: 12px; }
+.tile .v { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.tile .s { color: var(--text-faint); font-size: 12px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .axis text { fill: var(--text-muted); font-size: 11px; }
+.chart .grid line { stroke: var(--background-modifier-border); opacity: .6; }
+.chart .ref { stroke: var(--text-muted); stroke-dasharray: 4 3; }
+.chart .lbl { fill: var(--text-normal); font-size: 11px; font-variant-numeric: tabular-nums; }
+.sample { font-size: 11px; color: var(--text-faint); border: 1px dashed var(--background-modifier-border); border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+table.data { border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+table.data td, table.data th { border-bottom: 1px solid var(--background-modifier-border); padding: 3px 10px; text-align: left; }
+details summary { cursor: pointer; color: var(--text-muted); font-size: 12px; margin-top: 8px; }
+.q { counter-increment: q; }
+.q h3::before { content: "Q" counter(q) " · "; color: var(--interactive-accent); }
+.qs { counter-reset: q; }
+</style>
+</head>
+<body class="theme-dark">
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <pattern id="hatch-bad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="color-mix(in srgb, #e93147 18%, transparent)"/><line x1="0" y1="0" x2="0" y2="6" stroke="#e93147" stroke-width="2.5"/>
+    </pattern>
+    <pattern id="hatch-wait" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(135)">
+      <rect width="6" height="6" fill="color-mix(in srgb, #e0ac00 14%, transparent)"/><line x1="0" y1="0" x2="0" y2="6" stroke="#e0ac00" stroke-width="2"/>
+    </pattern>
+    <pattern id="hatch-late" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="var(--chart-late)"/><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0,0,0,.35)" stroke-width="2"/>
+    </pattern>
+  </defs>
+</svg>
+
+<header class="page">
+  <div>
+    <h1>Strategy timeline · moodboard</h1>
+    <p>Same graph view, same styles, but the horizontal axis is now the calendar. Bets are bars from start to their planned end, laid out
+      like a Gantt chart. Moving a bet moves what depends on it; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+drag moves it alone. Sample data comes from the test vault (Portugal / ceramics); today is <b>2026-12-05</b>.</p>
+  </div>
+  <button class="theme-btn" id="themeBtn">Light theme</button>
+</header>
+
+<!-- ================= 1. Timeline ================= -->
+<section class="board">
+  <h2>1 · The timeline view (interactive)</h2>
+  <p class="lede">Drag a bar to reschedule it. Drag its right edge to change the estimate. Hold <kbd>Ctrl</kbd>/<kbd>⌘</kbd> while dragging to move only that bet:
+    anything that now starts before its prerequisite ends turns red and becomes a smell. Use Ctrl+scroll or the chips to zoom, and drag empty space or scroll to pan.
+    Finished bets (won or killed) are history, so they're locked. Fixed points sit in a horizon column on the right, which follows D20.</p>
+  <div class="view" id="view">
+    <div class="toolbar">
+      <span id="zoomChips"></span>
+      <span class="sep"></span>
+      <button id="todayBtn">Today</button>
+      <span class="sep"></span>
+      <span style="font-size:12px;color:var(--text-muted);background:var(--background-primary);padding:2px 4px;border-radius:4px">Cascade:</span>
+      <button class="chip on" data-mode="shift" title="Every downstream note moves by the same amount">Shift chain</button>
+      <button class="chip" data-mode="push" title="Downstream notes move only when they would start before their prerequisite ends">Push on overlap</button>
+      <button id="resetBtn">Reset</button>
+      <span class="hint" id="hint">drag = reschedule + cascade · Ctrl/⌘+drag = no cascade</span>
+    </div>
+    <svg class="tl" id="tl" height="560"></svg>
+    <div class="tip" id="tip"></div>
+  </div>
+  <div class="writes">
+    <div class="card"><h3>What the last drop would write <span class="tag">through edits.ts → writes.ts</span></h3><pre id="writes" class="cm">Drop a bar to see the frontmatter sets and log lines.</pre></div>
+    <div class="card"><h3>Timeline smells <span class="tag new">new</span></h3><div id="smells" style="font-size:13px"></div></div>
+  </div>
+</section>
+
+<!-- ================= 2. Zoom ================= -->
+<section class="board">
+  <h2>2 · Zoom scale: weeks → 10 years</h2>
+  <p class="lede">The ruler always has two rows: a context row (month or year) and a unit row. Snapping follows the unit row: day snapping down to Quarter, week snapping at Year, month snapping at 3 and 10 years. The view keeps one continuous zoom, and the chips are presets.</p>
+  <div class="card" id="zoomStrip"></div>
+</section>
+
+<!-- ================= 3. Anatomy ================= -->
+<section class="board">
+  <h2>3 · Bar anatomy: one bar shows the plan, the deadline and what actually happened</h2>
+  <p class="lede">A bar's solid part is <code>started</code> → <code>started + estimate</code>. The flag is the <code>deadline</code>. Amber hatching means past the estimate but before the deadline; red hatching means past the deadline. While a bet is active, the darker fill shows elapsed time up to today. Status colours are the same as in graph.css today.</p>
+  <div class="card anat"><svg id="anat" viewBox="0 0 1100 520"></svg>
+    <div class="legend">
+      <span><i style="background:color-mix(in srgb,#8a5cf5 30%,#262626);border:1px solid #8a5cf5"></i>elapsed (active)</span>
+      <span><i style="background:url(#)" class="h-wait"></i>over estimate, within deadline</span>
+      <span><i class="h-bad"></i>past deadline</span>
+      <span>⚑ deadline · ⚐ deadline before an extension</span>
+      <span>◆ milestone · ◇ dashed = assumption verify-by</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 4. Cascade rules ================= -->
+<section class="board">
+  <h2>4 · Cascade rules</h2>
+  <p class="lede">The dependency graph doesn't change. <code>requires</code>, <code>next</code> and the <code>serves</code> chain between bets and milestones become finish → start links, and the cascade follows them downstream.</p>
+  <div class="grid g3">
+    <div class="card"><h3>Plain drag → cascade</h3><svg id="casA" viewBox="0 0 340 170"></svg><p>B-3 moves 3 weeks later, and B-4, M-1 and B-8 move with it. Each moved note gets its <code>started</code>/<code>deadline</code> set and a log line naming the cause.</p></div>
+    <div class="card"><h3><kbd>Ctrl</kbd>/<kbd>⌘</kbd> drag → no cascade</h3><svg id="casB" viewBox="0 0 340 170"></svg><p>Only B-3 moves. B-4 now starts before B-3 ends: the link turns red and the smell <i>starts before prerequisite ends</i> appears until it's fixed.</p></div>
+    <div class="card"><h3>Shift vs push <span class="tag">Q1</span></h3><svg id="casC" viewBox="0 0 340 170"></svg><p><b>Shift</b> moves the whole chain by the same amount and keeps the slack. <b>Push</b> moves a note only when it would overlap, so slack absorbs the move. Both work in the demo above; pick one.</p></div>
+  </div>
+</section>
+
+<!-- ================= 5. Data ================= -->
+<section class="board">
+  <h2>5 · What the notes carry</h2>
+  <p class="lede">Two new bet fields. Everything the timeline shows comes from frontmatter, so the graph is still derived (CLAUDE.md, Graph view). The <code>.gsmap</code> keeps only the vertical place (lane).</p>
+  <div class="grid g2">
+    <div class="card"><h3>Bet frontmatter</h3><pre>type: bet
+status: active
+started: 2026-07-05          <span class="cm"># exists — bar start</span>
+<span class="add">estimate: 17w                 # new — duration: 10d / 6w / 4m / 1y</span>
+deadline: 2026-12-01         <span class="cm"># exists — the commitment (flag)</span>
+<span class="add">ended: 2026-11-20             # new — set when status → won / killed</span>
+requires: "[[B-5 Learn Portuguese to B1]]"
+serves: "[[FP-1 Live in Portugal]]"
+
+## Log
+- 2026-07-05: created <span class="cm">(estimate 17w, deadline 2026-12-01)</span>
+<span class="add">- 2026-08-12: rescheduled +3w (cascade from B-5): started 2026-07-26, deadline 2026-12-22</span>
+<span class="add">- 2026-11-20: won</span></pre></div>
+    <div class="card"><h3>Other types</h3>
+      <ul>
+        <li><b>Milestone</b> (◆): its date is the latest end of what it <code>requires</code>, so it's derived and moves with its prerequisites. Optional <code>target:</code> for a milestone without prerequisites. Set to <code>reached</code> → <code>ended</code>.</li>
+        <li><b>Assumption</b>: stays a note and gets no bar. It shows as a ◇ on its host's bar at <code>verify-by</code>, in the status colour; hover shows the title. An assumption past <code>verify-by</code> and still unverified is already a smell.</li>
+        <li><b>Fixed point</b>: has no date. Fixed points live in the horizon column (D20), and <code>serves</code> leaders run to it.</li>
+        <li><b>Current position</b>: becomes the <b>today</b> line, so it's no longer a node <span class="tag">Q4</span>.</li>
+        <li><b>Free cards &amp; frames</b>: frames become horizontal <b>bands</b> (routes) that hold rows. Cards still float wherever they're put.</li>
+      </ul>
+      <h3 style="margin-top:12px">Why log lines and not just fields</h3>
+      <p>Dragging overwrites <code>started</code>/<code>deadline</code>. The statistics need the <i>first</i> commitment and every slip, and the dated log lines under <code>## Log</code> keep that history, which <code>writes.ts</code> already allows. The stats parser reads the <code>created</code> and <code>rescheduled</code> lines.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 6. Stats ================= -->
+<section class="board">
+  <h2>6 · Statistics panel <span class="sample">sample data</span></h2>
+  <p class="lede">Opened from a new <b>Stats</b> button next to <i>issues · smells · review walk</i>. It's computed from closed bets (status won or killed, with <code>ended</code>) and their log lines. Every number below is made up to show the form.</p>
+  <div class="grid g4" id="tiles"></div>
+  <div class="grid g3" style="margin-top:14px">
+    <div class="card chart"><h3>Deadlines hit, per quarter closed</h3><div id="chQ"></div></div>
+    <div class="card chart"><h3>Estimate accuracy (actual ÷ estimate)</h3><div id="chR"></div></div>
+    <div class="card chart"><h3>How late, when late</h3><div id="chH"></div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card chart"><h3>Is my estimating getting better? Median actual ÷ estimate, per quarter</h3><div id="chT"></div></div>
+    <div class="card"><h3>Other numbers the data supports</h3><ul>
+      <li>Reschedules per bet (rescheduled log lines), and the share that came from a cascade vs a direct move.</li>
+      <li>Accuracy by bet size: are short (&lt; 4w) or long estimates the worse guesses?</li>
+      <li>Extensions used (status <code>extended</code>) and how many extended bets were then won.</li>
+      <li>Kill rate, and days from deadline to the kill decision (late kills = avoided decisions).</li>
+      <li>A "personal multiplier" (the median ratio) shown as a hint in the create modal next to <code>estimate</code>.</li>
+    </ul>
+    <details><summary>Table view of the sample data</summary><div id="tbl"></div></details></div>
+  </div>
+</section>
+
+<!-- ================= 7. Scope ================= -->
+<section class="board">
+  <h2>7 · Scope of change (what the code would need)</h2>
+  <div class="grid g3">
+    <div class="card"><h3>core/</h3><ul>
+      <li><code>schema.ts</code>: <code>estimate</code>, <code>ended</code>, milestone <code>target</code>; duration parser.</li>
+      <li><code>timeline.ts</code> <span class="tag new">new</span>: dates → x, lane packing per frame, derived milestone dates.</li>
+      <li><code>cascade.ts</code> <span class="tag new">new</span>: a move or resize plus a modifier → the moved set (shift or push), with locked history skipped.</li>
+      <li><code>edits.ts</code>: a <code>reschedule</code> intent → field sets + log lines (writes.ts kinds already cover it).</li>
+      <li><code>smells.ts</code>: starts before prerequisite ends, active bet with no dates, overdue, ended without <code>ended</code>.</li>
+      <li><code>stats.ts</code> <span class="tag new">new</span>: closed bets + log → hit rate, ratios, slips.</li>
+    </ul></div>
+    <div class="card"><h3>layout / gsmap</h3><ul>
+      <li>x comes from dates and is never stored. <code>positions</code> keep y (lane), so a drag writes y to <code>.gsmap</code> and dates to notes.</li>
+      <li>ELK only orders lanes. Most of D19 is superseded: assumptions become markers, and the sequel sits on its bet's row.</li>
+      <li>Undated notes go to a <b>"No dates"</b> tray at the left edge until they get a start <span class="tag">Q3</span>.</li>
+      <li>Migration: none is needed. Existing <code>started</code>/<code>deadline</code> already draw bars, and an estimate defaults to deadline − started.</li>
+    </ul></div>
+    <div class="card"><h3>ui / obsidian</h3><ul>
+      <li>Ruler + zoom (a React Flow viewport with x-only zoom, or a custom layer) <span class="tag">Q2</span>.</li>
+      <li>Bar node (replaces the box for bets), resize handle, ghosts while dragging, today line.</li>
+      <li>The Ctrl/⌘ modifier on drag. On the phone: a "move alone" toggle in the actions sheet.</li>
+      <li>Create modal: <code>estimate</code> field + multiplier hint.</li>
+      <li>Stats panel (ReviewPanels-style) with 4 charts.</li>
+      <li>Goldens change (new fields in created notes), so this is a deliberate change to note output.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ================= 8. Questions ================= -->
+<section class="board">
+  <h2>8 · Open questions to settle before the plan</h2>
+  <div class="grid g2 qs">
+    <div class="card q"><h3>Shift chain or push on overlap?</h3><p>Shift is what you described ("all the rest move further"). Push keeps slack honest but can make a 3-week slip cost nothing downstream. Both are in the demo. Should moving a bet <i>earlier</i> pull the chain earlier too?</p></div>
+    <div class="card q"><h3>One view or a toggle?</h3><p>Should the timeline replace the free graph layout entirely, or should there be a <b>Graph | Timeline</b> switch? Replacing it is simpler and matches "the graph stops being a graph". A toggle keeps the old positions alive.</p></div>
+    <div class="card q"><h3>Undated notes</h3><p>Should a bet with no <code>started</code> sit in a "No dates" tray at the left, or be placed right after its prerequisites as a dashed "unscheduled" bar?</p></div>
+    <div class="card q"><h3>Current position node</h3><p>Should it become the today line and vanish as a node, or stay pinned on the today line as a label?</p></div>
+    <div class="card q"><h3>Does a cascade move deadlines?</h3><p>In the demo, rescheduling moves <code>deadline</code> with <code>started</code> and logs the slip, so the stats still see the original. Should the deadline stay put instead, so a cascade can push a bet past its own deadline (red hatching)?</p></div>
+    <div class="card q"><h3>Assumptions as markers or boxes?</h3><p>Markers keep the Gantt chart clean. Boxes above the bar (as today) keep the "How I'd know it's false" view visible but double the row height.</p></div>
+  </div>
+</section>
+
+<script>
+/* ========================= shared ========================= */
+const DAY = 86400000;
+const D = (s) => Math.round(Date.parse(s + 'T00:00:00Z') / DAY);
+const iso = (n) => new Date(Math.round(n) * DAY).toISOString().slice(0, 10);
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const WD = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+const TODAY = D('2026-12-05');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) if (attrs[k] !== undefined && attrs[k] !== null) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, attrs = {}) { const t = el('text', { x, y, ...attrs }, parent); t.textContent = s; return t; }
+const ymd = (n) => { const d = new Date(n * DAY); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCDay()]; };
+const dayOf = (y, m, dd = 1) => Math.round(Date.UTC(y, m, dd) / DAY);
+const fmtDur = (n) => n % 7 === 0 ? `${n / 7}w` : `${n}d`;
+
+/* ========================= model (test-vault flavoured sample) ========================= */
+const SEED = [
+  { id: 'B-5', type: 'bet', title: 'Learn Portuguese to B1', status: 'won', start: D('2026-03-02'), est: 126, deadline: D('2026-08-01'), ended: D('2026-09-10'), frame: 'visa' },
+  { id: 'B-1', type: 'bet', title: 'Get a D7 visa', status: 'active', start: D('2026-07-05'), est: 119, deadline: D('2026-12-01'), frame: 'visa' },
+  { id: 'B-2', type: 'bet', title: 'Apply for a digital nomad visa', status: 'dormant', start: D('2027-01-11'), est: 84, deadline: D('2027-04-30'), frame: 'visa' },
+  { id: 'B-6', type: 'bet', title: 'Online ceramics course', status: 'killed', start: D('2026-04-01'), est: 56, deadline: D('2026-06-01'), ended: D('2026-05-12'), frame: 'studio' },
+  { id: 'B-3', type: 'bet', title: 'Sell pottery at weekend markets', status: 'active', start: D('2026-06-01'), est: 196, deadline: D('2027-01-15'), frame: 'studio' },
+  { id: 'B-7', type: 'bet', title: 'Part-time barista job', status: 'won', start: D('2026-09-01'), est: 63, deadline: D('2026-11-15'), ended: D('2026-10-28'), frame: 'studio' },
+  { id: 'B-4', type: 'bet', title: 'Save 20000 for kiln and lease', status: 'extended', start: D('2027-01-18'), est: 154, deadline: D('2027-07-01'), oldDeadline: D('2027-05-01'), frame: 'studio' },
+  { id: 'M-1', type: 'milestone', title: 'Studio lease signed', frame: 'studio' },
+  { id: 'B-8', type: 'bet', title: 'Teach pottery workshops', status: 'dormant', start: D('2027-07-12'), est: 112, deadline: D('2027-11-30'), frame: 'studio' },
+];
+const DEPS = [ // prerequisite → dependent
+  ['B-5', 'B-1', 'requires'], ['B-1', 'B-2', 'next'], ['B-3', 'B-4', 'requires'], ['B-7', 'B-4', 'requires'],
+  ['B-4', 'M-1', 'requires'], ['M-1', 'B-8', 'requires'],
+];
+const ASSUME = [
+  { id: 'A-1', host: 'B-1', title: 'D7 accepts freelance income', status: 'confirmed', verify: D('2026-09-20') },
+  { id: 'A-2', host: 'B-1', title: 'Rent in Lisbon stays under 1200', status: 'unverified', verify: D('2027-01-10') },
+  { id: 'A-3', host: 'B-3', title: 'Weekend market stalls are available', status: 'falsified', verify: D('2026-08-10') },
+  { id: 'A-7', host: 'B-8', title: 'Workshops can fill eight seats', status: 'unverified', verify: D('2027-09-01') },
+];
+const FPS = [
+  { id: 'FP-1', title: 'Live in Portugal', frame: 'visa', from: ['B-2'] },
+  { id: 'FP-2', title: 'Own a profitable ceramics studio', frame: 'studio', from: ['B-8'] },
+];
+const FRAMES = [{ id: 'visa', title: 'Visa route' }, { id: 'studio', title: 'Studio route' }];
+
+let nodes = structuredClone(SEED);
+const byId = () => Object.fromEntries(nodes.map((n) => [n.id, n]));
+const isLocked = (n) => n.status === 'won' || n.status === 'killed';
+function endOf(n, map) { // planned/actual end; milestones are points
+  if (n.type === 'milestone') return startOf(n, map);
+  return n.ended ?? n.start + n.est;
+}
+function startOf(n, map) {
+  if (n.type !== 'milestone') return n.start;
+  const pre = DEPS.filter((d) => d[1] === n.id).map((d) => endOf(map[d[0]], map));
+  return pre.length ? Math.max(...pre) : TODAY;
+}
+const downstream = (id) => DEPS.filter((d) => d[0] === id).map((d) => d[1]);
+
+/* lanes: per frame, greedy by start, packed once (and again after a drop that overlaps) */
+let lanes = {};
+function pack() {
+  const map = byId(); lanes = {};
+  for (const f of FRAMES) {
+    const rows = [];
+    const items = nodes.filter((n) => n.frame === f.id).sort((a, b) => startOf(a, map) - startOf(b, map));
+    for (const n of items) {
+      const s = startOf(n, map), e = Math.max(endOf(n, map), n.deadline ?? 0) + 6;
+      // a `next` sequel prefers its predecessor's row
+      const pred = DEPS.find((d) => d[1] === n.id && d[2] === 'next');
+      let r = pred && lanes[pred[0]] !== undefined && rows[lanes[pred[0]]] <= s ? lanes[pred[0]] : rows.findIndex((end) => end <= s);
+      if (r === -1) { r = rows.length; rows.push(0); }
+      rows[r] = Math.max(rows[r] ?? 0, e); lanes[n.id] = r;
+    }
+  }
+}
+pack();
+
+/* ========================= view state ========================= */
+const ZOOMS = [
+  { name: 'Weeks', ppd: 110 }, { name: 'Month', ppd: 34 }, { name: 'Quarter', ppd: 10 },
+  { name: 'Year', ppd: 2.8 }, { name: '3 years', ppd: 0.95 }, { name: '10 years', ppd: 0.28 },
+];
+const MIN_PPD = 0.28, MAX_PPD = 110;
+const RULER = 50, FRAME_GAP = 16, ROW = 58, BAR_H = 30, HORIZON = 190;
+let ppd = 1.75, left = D('2026-02-01'), cascadeMode = 'shift';
+const svg = document.getElementById('tl'), view = document.getElementById('view'), tip = document.getElementById('tip');
+const W = () => svg.clientWidth;
+const xOf = (day) => (day - left) * ppd;
+function snapUnit() { return ppd >= 6 ? 1 : ppd >= 1.6 ? 7 : 30; }
+function rulerSpec(p) {
+  if (p >= 60) return { top: 'month', bot: 'day-wd' };
+  if (p >= 16) return { top: 'month', bot: 'day' };
+  if (p >= 5) return { top: 'month', bot: 'week' };
+  if (p >= 1.4) return { top: 'year', bot: 'month' };
+  if (p >= 0.5) return { top: 'year', bot: 'quarter' };
+  return { top: 'decade', bot: 'year' };
+}
+function unitStarts(kind, from, to) {
+  const out = []; let [y, m] = ymd(Math.floor(from));
+  if (kind.startsWith('day')) { for (let d = Math.floor(from); d <= to; d++) out.push(d); return out; }
+  if (kind === 'week') { let d = Math.floor(from); while (ymd(d)[3] !== 1) d--; for (; d <= to; d += 7) out.push(d); return out; }
+  if (kind === 'month') { for (let i = 0; ; i++) { const d = dayOf(y, m + i); if (d > to) break; out.push(d); } return out; }
+  if (kind === 'quarter') { m = m - (m % 3); for (let i = 0; ; i += 3) { const d = dayOf(y, m + i); if (d > to) break; out.push(d); } return out; }
+  if (kind === 'year') { for (let i = 0; ; i++) { const d = dayOf(y + i, 0); if (d > to) break; out.push(d); } return out; }
+  if (kind === 'decade') { y = y - (y % 10); for (let i = 0; ; i += 10) { const d = dayOf(y + i, 0); if (d > to) break; out.push(d); } return out; }
+}
+function unitLabel(kind, d) {
+  const [y, m, dd, wd] = ymd(d);
+  switch (kind) {
+    case 'day-wd': return `${WD[wd]} ${dd}`;
+    case 'day': return `${dd}`;
+    case 'week': return `${dd} ${MON[m]}`;
+    case 'month': return ppd * 30 > 60 ? `${MON[m]} ${y}` : MON[m];
+    case 'quarter': return `Q${m / 3 + 1}`;
+    case 'year': return `${y}`;
+    case 'decade': return `${y}s`;
+  }
+}
+function drawRuler(g, width, p, xfn, from, to, withGrid, height) {
+  const spec = rulerSpec(p);
+  el('rect', { x: 0, y: 0, width, height: RULER, class: 'ruler-bg' }, g);
+  if (spec.bot === 'day-wd' || spec.bot === 'day') {
+    for (const d of unitStarts('day', from, to)) if ([0, 6].includes(ymd(d)[3])) el('rect', { x: xfn(d), y: RULER, width: p, height: height - RULER, class: 'weekend' }, g);
+  }
+  const bots = unitStarts(spec.bot, from - 400, to);
+  for (const d of bots) {
+    const x = xfn(d);
+    if (withGrid) el('line', { x1: x, x2: x, y1: RULER, y2: height, class: 'tick-minor' }, g);
+    el('line', { x1: x, x2: x, y1: 28, y2: RULER, class: 'tick-minor' }, g);
+    const span = (spec.bot.startsWith('day') ? 1 : spec.bot === 'week' ? 7 : spec.bot === 'month' ? 30 : spec.bot === 'quarter' ? 91 : 365) * p;
+    if (span > 18) txt(g, x + 4, 43, unitLabel(spec.bot, d), { class: 'ruler-bot' });
+  }
+  const tops = unitStarts(spec.top === 'month' ? 'month' : spec.top, from - 4000, to);
+  tops.forEach((d, i) => {
+    const x = xfn(d), nx = tops[i + 1] !== undefined ? xfn(tops[i + 1]) : width;
+    el('line', { x1: x, x2: x, y1: 0, y2: withGrid ? height : RULER, class: 'tick-major' }, g);
+    const [y, m] = ymd(d);
+    const label = spec.top === 'month' ? `${MON[m]} ${y}` : spec.top === 'year' ? `${y}` : `${y}–${y + 9}`;
+    const lx = Math.max(x, 0) + 6;
+    if (lx + 60 < nx || x >= 0) txt(g, Math.min(lx, nx - 60), 18, label, { class: 'ruler-top' });
+  });
+  el('line', { x1: 0, x2: width, y1: RULER, y2: RULER, class: 'tick-major' }, g);
+}
+
+/* ========================= bar renderer (shared with anatomy) ========================= */
+function drawBar(g, n, xfn, y, opts = {}) {
+  const today = opts.today ?? TODAY;
+  const cls = ['bar', n.status, isLocked(n) ? 'locked' : '', opts.conflict ? 'conflict' : ''].join(' ');
+  const b = el('g', { class: cls, 'data-id': n.id }, g);
+  const s = n.start, planEnd = n.start + n.est;
+  const actualEnd = n.ended ?? (n.status === 'active' ? Math.max(planEnd, today) : planEnd);
+  const x0 = xfn(s), xPlan = xfn(planEnd), xEnd = xfn(actualEnd);
+  const w = Math.max(xEnd - x0, 4);
+  el('rect', { x: x0, y, width: w, height: BAR_H, class: 'body' }, b);
+  if (n.status === 'active' && today > s) {
+    el('rect', { x: x0 + 1, y: y + 1, width: Math.max(0, Math.min(xfn(Math.min(today, planEnd)), xEnd) - x0 - 2), height: BAR_H - 2, class: 'progress', rx: 5 }, b);
+  }
+  // overrun segments
+  if (actualEnd > planEnd) {
+    const dl = n.deadline ?? Infinity;
+    const midEnd = Math.min(actualEnd, dl);
+    if (midEnd > planEnd) el('rect', { x: xPlan, y: y + 1, width: xfn(midEnd) - xPlan, height: BAR_H - 2, class: 'over-est' }, b);
+    if (actualEnd > dl) el('rect', { x: xfn(Math.max(dl, planEnd)), y: y + 1, width: xEnd - xfn(Math.max(dl, planEnd)), height: BAR_H - 2, class: 'over-dl' }, b);
+  }
+  // deadline flags
+  const flag = (day, old) => {
+    const fx = xfn(day), f = el('g', { class: 'dl-flag' + (old ? ' old' : '') }, b);
+    el('line', { x1: fx, x2: fx, y1: y - 9, y2: y + BAR_H + 2 }, f);
+    el('path', { d: `M${fx},${y - 9} l9,3.5 l-9,3.5 z` }, f);
+  };
+  if (n.oldDeadline) flag(n.oldDeadline, true);
+  if (n.deadline) flag(n.deadline, false);
+  // labels: inside if room, else to the right
+  const label = `${n.title}`;
+  const inside = w > 170;
+  const lx = inside ? x0 + 8 : Math.max(xEnd, n.deadline ? xfn(n.deadline) + 10 : 0) + 6;
+  txt(b, lx, y + 12, n.id + (n.status !== 'active' ? ' · ' + n.status : ''), { class: 'id' });
+  const t = txt(b, lx, y + 25, label, { class: 'title' });
+  if (inside && label.length * 6.4 > w - 16) t.textContent = label.slice(0, Math.max(4, Math.floor((w - 16) / 6.4) - 1)) + '…';
+  if (!isLocked(n) && opts.interactive) el('rect', { x: x0 + w - 7, y, width: 9, height: BAR_H, class: 'handle', 'data-resize': n.id, rx: 3 }, b);
+  return { b, x0, xEnd, xPlan };
+}
+function drawMilestone(g, n, x, y, reached) {
+  const m = el('g', { class: 'milestone' + (reached ? ' reached' : ''), 'data-id': n.id }, g);
+  const cy = y + BAR_H / 2;
+  el('path', { d: `M${x},${cy - 11} l11,11 l-11,11 l-11,-11 z` }, m);
+  txt(m, x + 16, cy - 2, n.id, { class: 'id', style: 'fill:var(--text-muted);font-size:10px' });
+  txt(m, x + 16, cy + 11, n.title);
+  return m;
+}
+function drawAssume(g, a, x, y) {
+  const m = el('g', { class: 'assume ' + a.status, 'data-assume': a.id }, g);
+  el('path', { d: `M${x},${y - 7} l6,6 l-6,6 l-6,-6 z` }, m);
+  return m;
+}
+function elbow(x1, y1, x2, y2) {
+  if (x2 - x1 > 20) { const mx = x1 + 10; return `M${x1},${y1} H${mx} V${y2} H${x2}`; }
+  // backwards / overlapping: loop under
+  const dy = y2 >= y1 ? 1 : -1;
+  return `M${x1},${y1} h8 v${(BAR_H / 2 + 6) * dy} H${x2 - 8} V${y2} H${x2}`;
+}
+
+/* ========================= main render ========================= */
+let drag = null; // {id, mode:'move'|'resize', x0, orig, ctrl}
+let lastConflicts = [];
+function layoutY() {
+  const top = {}; let y = RULER + 14;
+  for (const f of FRAMES) {
+    const rows = Math.max(0, ...nodes.filter((n) => n.frame === f.id).map((n) => lanes[n.id])) + 1;
+    top[f.id] = { y, h: rows * ROW + 26 }; y += rows * ROW + 26 + FRAME_GAP;
+  }
+  return { top, height: y + 10 };
+}
+function render() {
+  const width = W(), map = byId();
+  const { top, height } = layoutY();
+  svg.setAttribute('height', height); svg.innerHTML = '';
+  const plotW = width - HORIZON;
+  const from = left, to = left + plotW / ppd;
+  const clip = el('clipPath', { id: 'plot' }, el('defs', {}, svg)); el('rect', { x: 0, y: 0, width: plotW, height }, clip);
+  const g = el('g', { 'clip-path': 'url(#plot)' }, svg);
+  drawRuler(g, plotW, ppd, xOf, from, to, true, height);
+  const yOf = (n) => top[n.frame].y + 22 + lanes[n.id] * ROW + 4;
+  for (const f of FRAMES) {
+    el('rect', { x: 4, y: top[f.id].y, width: plotW - 8, height: top[f.id].h, rx: 8, class: 'frame-band' }, g);
+    txt(g, 14, top[f.id].y + 15, f.title, { class: 'frame-label' });
+  }
+  // conflicts
+  lastConflicts = [];
+  for (const [a, b, kind] of DEPS) {
+    const pa = map[a], pb = map[b];
+    if (pb.type === 'milestone' || isLocked(pb)) continue;
+    if (startOf(pb, map) < endOf(pa, map)) lastConflicts.push({ a, b, kind });
+  }
+  const conflictIds = new Set(lastConflicts.map((c) => c.b));
+  // ghosts
+  if (drag) for (const id of drag.moved) {
+    const o = drag.orig[id]; if (!o || o.type === 'milestone') continue;
+    el('rect', { x: xOf(o.start), y: yOf(o) - 0, width: o.est * ppd, height: BAR_H, class: 'ghost' }, g);
+  }
+  // edges
+  const eg = el('g', {}, g);
+  for (const [a, b, kind] of DEPS) {
+    const pa = map[a], pb = map[b];
+    const x1 = xOf(endOf(pa, map)) + (pa.type === 'milestone' ? 11 : 0), y1 = yOf(pa) + BAR_H / 2;
+    const x2 = xOf(startOf(pb, map)) - (pb.type === 'milestone' ? 11 : 0), y2 = yOf(pb) + BAR_H / 2;
+    const bad = lastConflicts.some((c) => c.a === a && c.b === b);
+    el('path', { d: elbow(x1, y1, x2, y2), class: 'edge ' + kind + (bad ? ' bad' : ''), 'marker-end': 'url(#arrow)' }, eg);
+  }
+  // nodes
+  for (const n of nodes) {
+    const y = yOf(n);
+    if (n.type === 'milestone') drawMilestone(g, n, xOf(startOf(n, map)), y, false);
+    else {
+      const r = drawBar(g, n, xOf, y, { interactive: true, conflict: conflictIds.has(n.id) });
+      if (conflictIds.has(n.id)) {
+        const wb = el('g', { class: 'warn-badge' }, r.b); el('circle', { cx: r.x0, cy: y, r: 7 }, wb); txt(wb, r.x0 - 2.5, y + 3.5, '!');
+      }
+    }
+  }
+  for (const a of ASSUME) { const h = map[a.host]; drawAssume(g, a, xOf(a.verify), yOf(h)); }
+  // today
+  const tx = xOf(TODAY);
+  el('line', { x1: tx, x2: tx, y1: RULER - 6, y2: height, class: 'today-line' }, g);
+  el('rect', { x: tx - 22, y: RULER - 16, width: 44, height: 14, rx: 7, fill: 'var(--interactive-accent)' }, g);
+  txt(g, tx - 16, RULER - 5, 'today', { class: 'today-label' });
+  // horizon column
+  const hx = plotW;
+  el('rect', { x: hx, y: 0, width: HORIZON, height, class: 'horizon-bg' }, svg);
+  txt(svg, hx + 12, 18, 'Fixed points', { class: 'ruler-top' });
+  txt(svg, hx + 12, 38, 'no date · horizon (D20)', { class: 'ruler-bot' });
+  for (const fp of FPS) {
+    const fy = top[fp.frame].y + top[fp.frame].h / 2 - 16;
+    const pg = el('g', { class: 'fp' }, svg);
+    el('rect', { x: hx + 12, y: fy, width: HORIZON - 24, height: 32, rx: 16 }, pg);
+    txt(pg, hx + 24, fy + 20, fp.title.length > 22 ? fp.title.slice(0, 21) + '…' : fp.title);
+    for (const f of fp.from) {
+      const n = map[f]; const x1 = Math.min(xOf(endOf(n, map)), plotW), y1 = yOf(n) + BAR_H / 2;
+      el('path', { d: `M${x1},${y1} C${(x1 + hx) / 2},${y1} ${(x1 + hx) / 2},${fy + 16} ${hx + 12},${fy + 16}`, class: 'edge serves' }, svg);
+    }
+  }
+  renderSmells();
+}
+// arrow marker
+(() => { const defs = document.querySelector('svg defs'); const m = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' }, defs); el('path', { d: 'M0,0 L10,5 L0,10 z', fill: 'var(--text-muted)' }, m); })();
+
+function renderSmells() {
+  const box = document.getElementById('smells'); const map = byId(); const out = [];
+  for (const c of lastConflicts) out.push(`<div class="smell">⚠ <b>${c.b}</b> starts before <b>${c.a}</b> ends (${iso(startOf(map[c.b], map))} &lt; ${iso(endOf(map[c.a], map))})</div>`);
+  for (const n of nodes) if (n.status === 'active' && n.deadline < TODAY) out.push(`<div class="smell">⚠ <b>${n.id}</b> is past its deadline (${iso(n.deadline)}) and still active</div>`);
+  for (const a of ASSUME) if (a.status === 'unverified' && a.verify < TODAY) out.push(`<div class="smell">⚠ <b>${a.id}</b> is past verify-by and still unverified</div>`);
+  box.innerHTML = out.join('') || '<span class="cm">none</span>';
+}
+
+/* ========================= cascade ========================= */
+function topo(ids) { // downstream closure in topological order
+  const seen = new Set(), order = [];
+  const visit = (id) => { for (const d of downstream(id)) { if (!seen.has(d)) { seen.add(d); visit(d); order.unshift(d); } } };
+  visit(ids); return order.reverse().filter((x, i, a) => a.indexOf(x) === i);
+}
+function applyDrag(deltaStart, deltaEnd) {
+  const o = drag.orig, n = nodes.find((x) => x.id === drag.id);
+  n.start = o[n.id].start + deltaStart; n.est = Math.max(1, o[n.id].est + deltaEnd - deltaStart);
+  if (o[n.id].deadline) n.deadline = o[n.id].deadline + (drag.mode === 'move' ? deltaStart : 0);
+  for (const x of nodes) if (x.id !== n.id && o[x.id] && x.type !== 'milestone') { x.start = o[x.id].start; x.deadline = o[x.id].deadline; }
+  drag.moved = new Set([n.id]);
+  if (drag.ctrl) return;
+  const shift = deltaEnd; // what the end of the dragged bar moved by
+  const order = topoOrder(n.id);
+  const map = byId();
+  for (const id of order) {
+    const x = map[id]; if (x.type === 'milestone' || isLocked(x)) { drag.moved.add(id); continue; }
+    if (cascadeMode === 'shift') {
+      x.start = o[id].start + shift; if (o[id].deadline) x.deadline = o[id].deadline + shift;
+    } else {
+      const need = Math.max(...DEPS.filter((d) => d[1] === id).map((d) => endOf(map[d[0]], map)));
+      const d = Math.max(0, need - o[id].start);
+      x.start = o[id].start + d; if (o[id].deadline) x.deadline = o[id].deadline + d;
+    }
+    if (x.start !== o[id].start) drag.moved.add(id);
+  }
+}
+function topoOrder(root) {
+  const reach = new Set(); const st = [root];
+  while (st.length) for (const d of downstream(st.pop())) if (!reach.has(d)) { reach.add(d); st.push(d); }
+  const indeg = {}; for (const id of reach) indeg[id] = DEPS.filter((d) => d[1] === id && reach.has(d[0])).length;
+  const q = [...reach].filter((id) => indeg[id] === 0), out = [];
+  while (q.length) { const id = q.shift(); out.push(id); for (const d of downstream(id)) if (reach.has(d) && --indeg[d] === 0) q.push(d); }
+  return out;
+}
+function describeWrites() {
+  const o = drag.orig, map = byId(), lines = [];
+  for (const id of drag.moved) {
+    const n = map[id], p = o[id]; if (n.type === 'milestone') { lines.push(`# ${id}: date is derived → now ${iso(startOf(n, map))} (nothing written)`); continue; }
+    if (n.start === p.start && n.est === p.est) continue;
+    const delta = n.start - p.start; const cause = id === drag.id ? (drag.ctrl ? 'moved alone' : drag.mode === 'resize' ? 'estimate changed' : 'moved') : `cascade from ${drag.id}`;
+    lines.push(`${id}  ${n.title}`);
+    if (n.start !== p.start) lines.push(`  set started: ${iso(p.start)} → ${iso(n.start)}`);
+    if (n.est !== p.est) lines.push(`  set estimate: ${fmtDur(p.est)} → ${fmtDur(n.est)}`);
+    if (n.deadline !== p.deadline) lines.push(`  set deadline: ${iso(p.deadline)} → ${iso(n.deadline)}`);
+    lines.push(`  log  - ${iso(TODAY)}: ${delta === 0 ? 'estimate ' + fmtDur(p.est) + ' → ' + fmtDur(n.est) : 'rescheduled ' + (delta > 0 ? '+' : '−') + fmtDur(Math.abs(delta))} (${cause})`);
+  }
+  document.getElementById('writes').textContent = lines.join('\n') || 'Nothing changed.';
+}
+
+/* ========================= interaction ========================= */
+const ptX = (e) => e.clientX - svg.getBoundingClientRect().left;
+svg.addEventListener('pointerdown', (e) => {
+  const resize = e.target.closest('[data-resize]'), bar = e.target.closest('.bar');
+  if (resize || (bar && !bar.classList.contains('locked'))) {
+    const id = (resize || bar).dataset.resize || bar.dataset.id;
+    drag = { id, mode: resize ? 'resize' : 'move', x0: ptX(e), orig: Object.fromEntries(structuredClone(nodes).map((n) => [n.id, n])), ctrl: e.ctrlKey || e.metaKey, moved: new Set() };
+  } else drag = { pan: true, x0: ptX(e), left0: left };
+  svg.setPointerCapture(e.pointerId);
+});
+svg.addEventListener('pointermove', (e) => {
+  if (!drag) return hover(e);
+  tip.style.display = 'none';
+  const dx = ptX(e) - drag.x0;
+  if (drag.pan) { left = drag.left0 - dx / ppd; return render(); }
+  drag.ctrl = e.ctrlKey || e.metaKey;
+  const u = snapUnit(), dd = Math.round(dx / ppd / u) * u;
+  if (drag.mode === 'move') applyDrag(dd, dd); else applyDrag(0, dd);
+  document.getElementById('hint').textContent = drag.ctrl ? 'Ctrl/⌘ held: moving alone, no cascade' : `cascade (${cascadeMode}) · moves ${Math.max(0, drag.moved.size - 1)} other note(s)`;
+  render();
+});
+svg.addEventListener('pointerup', () => {
+  if (drag && !drag.pan) {
+    describeWrites();
+    // re-pack if the dropped bar now overlaps a neighbour in its row
+    const map = byId(), me = map[drag.id];
+    const clash = nodes.some((n) => n.id !== me.id && n.frame === me.frame && lanes[n.id] === lanes[me.id] && startOf(n, map) < endOf(me, map) + 6 && startOf(me, map) < endOf(n, map) + 6);
+    if (clash) pack();
+  }
+  drag = null; document.getElementById('hint').textContent = 'drag = reschedule + cascade · Ctrl/⌘+drag = no cascade'; render();
+});
+svg.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) {
+    const at = left + ptX(e) / ppd;
+    ppd = Math.min(MAX_PPD, Math.max(MIN_PPD, ppd * Math.exp(-e.deltaY * 0.004)));
+    left = at - ptX(e) / ppd;
+  } else left += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / ppd;
+  syncChips(); render();
+}, { passive: false });
+function hover(e) {
+  const bar = e.target.closest('.bar, .milestone, .assume');
+  if (!bar) { tip.style.display = 'none'; return; }
+  const map = byId(); let html;
+  if (bar.dataset.assume) { const a = ASSUME.find((x) => x.id === bar.dataset.assume); html = `<b>${a.id} ${a.title}</b><div class="row"><span>status</span><span>${a.status}</span></div><div class="row"><span>verify-by</span><span>${iso(a.verify)}</span></div><div class="row"><span>on</span><span>${a.host}</span></div>`; }
+  else {
+    const n = map[bar.dataset.id];
+    if (n.type === 'milestone') html = `<b>${n.id} ${n.title}</b><div class="row"><span>date (derived)</span><span>${iso(startOf(n, map))}</span></div><div class="row"><span>from</span><span>latest prerequisite end</span></div>`;
+    else {
+      const pe = n.start + n.est;
+      html = `<b>${n.id} ${n.title}</b><div class="row"><span>status</span><span>${n.status}</span></div><div class="row"><span>started</span><span>${iso(n.start)}</span></div><div class="row"><span>estimate</span><span>${fmtDur(n.est)} → ${iso(pe)}</span></div><div class="row"><span>deadline</span><span>${iso(n.deadline)}</span></div>` +
+        (n.ended ? `<div class="row"><span>ended</span><span>${iso(n.ended)} (${n.ended > n.deadline ? '+' + (n.ended - n.deadline) + 'd late' : 'on time'})</span></div>` : '') +
+        (isLocked(n) ? `<div class="row"><span></span><span>locked: history</span></div>` : '');
+    }
+  }
+  tip.innerHTML = html; tip.style.display = 'block';
+  const r = view.getBoundingClientRect();
+  tip.style.left = Math.min(e.clientX - r.left + 14, r.width - 240) + 'px'; tip.style.top = e.clientY - r.top + 14 + 'px';
+}
+svg.addEventListener('pointerleave', () => (tip.style.display = 'none'));
+
+const chips = document.getElementById('zoomChips');
+ZOOMS.forEach((z) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = z.name; b.onclick = () => zoomTo(z.ppd); chips.appendChild(b); chips.append(' '); });
+function zoomTo(p) { const mid = left + (W() - HORIZON) / 2 / ppd; ppd = p; left = mid - (W() - HORIZON) / 2 / ppd; syncChips(); render(); }
+function syncChips() { const best = ZOOMS.reduce((a, z) => (Math.abs(Math.log(z.ppd / ppd)) < Math.abs(Math.log(a.ppd / ppd)) ? z : a)); [...chips.children].forEach((c) => c.classList.toggle('on', c.textContent === best.name)); }
+document.getElementById('todayBtn').onclick = () => { left = TODAY - (W() - HORIZON) / 3 / ppd; render(); };
+document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { cascadeMode = b.dataset.mode; document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b)); }));
+document.getElementById('resetBtn').onclick = () => { nodes = structuredClone(SEED); pack(); document.getElementById('writes').textContent = 'Drop a bar to see the frontmatter sets and log lines.'; render(); };
+window.addEventListener('resize', () => { render(); zoomStrip(); });
+
+/* ========================= 2. zoom strip ========================= */
+function zoomStrip() {
+  const host = document.getElementById('zoomStrip'); host.innerHTML = '';
+  const w = host.clientWidth - 140;
+  for (const z of ZOOMS) {
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:12px;margin:4px 0';
+    const lab = document.createElement('div'); lab.style.cssText = 'width:120px;font-size:12px;color:var(--text-muted)';
+    const span = w / z.ppd; lab.innerHTML = `<b style="color:var(--text-normal)">${z.name}</b><br>${span < 60 ? Math.round(span) + ' days' : span < 800 ? Math.round(span / 30) + ' months' : (span / 365).toFixed(1) + ' years'} on screen`;
+    const s = el('svg', { width: w, height: RULER + 6 }); s.style.display = 'block';
+    const from = TODAY - (w / 2) / z.ppd; const savedPpd = ppd; ppd = z.ppd;
+    drawRuler(s, w, z.ppd, (d) => (d - from) * z.ppd, from, from + w / z.ppd, false, RULER);
+    ppd = savedPpd;
+    const tx = (TODAY - from) * z.ppd; el('line', { x1: tx, x2: tx, y1: 0, y2: RULER + 6, class: 'today-line' }, s);
+    row.append(lab, s); host.appendChild(row);
+  }
+}
+
+/* ========================= 3. anatomy ========================= */
+function anatomy() {
+  const s = document.getElementById('anat'); s.innerHTML = '';
+  const base = D('2026-09-01'), p = 4.2, xfn = (d) => 250 + (d - base) * p;
+  const today = D('2026-12-05');
+  const rows = [
+    ['Planned (dormant)', { id: 'B-8', title: 'Teach pottery workshops', status: 'dormant', start: D('2026-10-05'), est: 70, deadline: D('2026-12-20') }],
+    ['Active, on track', { id: 'B-4', title: 'Save 20000 for kiln', status: 'active', start: D('2026-10-01'), est: 120, deadline: D('2027-02-10') }],
+    ['Active, over estimate', { id: 'B-3', title: 'Sell pottery', status: 'active', start: D('2026-09-10'), est: 63, deadline: D('2026-12-25') }],
+    ['Active, past deadline', { id: 'B-1', title: 'Get a D7 visa', status: 'active', start: D('2026-09-05'), est: 50, deadline: D('2026-11-10') }],
+    ['Won on time', { id: 'B-7', title: 'Barista job', status: 'won', start: D('2026-09-01'), est: 56, deadline: D('2026-11-15'), ended: D('2026-10-24') }],
+    ['Won late (slip)', { id: 'B-5', title: 'Portuguese B1', status: 'won', start: D('2026-09-01'), est: 49, deadline: D('2026-10-31'), ended: D('2026-11-25') }],
+    ['Killed', { id: 'B-6', title: 'Online course', status: 'killed', start: D('2026-09-15'), est: 42, deadline: D('2026-11-01'), ended: D('2026-10-12') }],
+    ['Extended once', { id: 'B-2', title: 'Nomad visa', status: 'extended', start: D('2026-09-20'), est: 77, deadline: D('2027-01-20'), oldDeadline: D('2026-12-10') }],
+  ];
+  const tx = xfn(today);
+  el('line', { x1: tx, x2: tx, y1: 6, y2: 515, class: 'today-line' }, s); txt(s, tx + 4, 16, 'today', { style: 'fill:var(--interactive-accent);font-size:11px' });
+  rows.forEach(([lab, n], i) => {
+    const y = 30 + i * 56;
+    txt(s, 10, y + 20, lab, { style: 'fill:var(--text-muted)' });
+    drawBar(s, n, xfn, y, { today });
+  });
+  drawAssume(s, { id: 'A-2', status: 'unverified' }, xfn(D('2026-11-20')), 30 + 56);
+  txt(s, xfn(D('2026-11-20')) - 30, 30 + 56 - 12, 'A-2 verify-by', { style: 'fill:var(--text-muted);font-size:10px' });
+}
+// legend swatches
+document.querySelector('.h-wait').style.cssText = 'background:repeating-linear-gradient(135deg,#e0ac00 0 2px,rgba(224,172,0,.15) 2px 6px)';
+document.querySelector('.h-bad').style.cssText = 'background:repeating-linear-gradient(45deg,#e93147 0 2.5px,rgba(233,49,71,.18) 2.5px 6px)';
+
+/* ========================= 4. cascade mini diagrams ========================= */
+function mini(id, rowsBefore, rowsAfter, opts = {}) {
+  const s = document.getElementById(id); const p = 1.6;
+  const draw = (rows, y0, faded) => rows.forEach((r, i) => {
+    const y = y0 + i * 22; const x = 20 + r.s * p, w = r.d * p;
+    const isPoint = r.d === 0;
+    if (isPoint) el('path', { d: `M${x},${y + 2} l7,7 l-7,7 l-7,-7 z`, fill: 'none', stroke: faded ? 'var(--text-faint)' : 'var(--gs-wait)', 'stroke-width': 1.5 }, s);
+    else el('rect', { x, y, width: w, height: 16, rx: 4, fill: faded ? 'none' : 'color-mix(in srgb, var(--interactive-accent) 18%, var(--background-secondary))', stroke: r.bad ? 'var(--gs-bad)' : faded ? 'var(--text-faint)' : 'var(--interactive-accent)', 'stroke-dasharray': faded ? '3 3' : null, 'stroke-width': r.bad ? 2 : 1 }, s);
+    if (!faded) txt(s, isPoint ? x + 10 : x + 4, y + 12, r.id, { style: 'font-size:10px' });
+  });
+  draw(rowsBefore, 30, true); draw(rowsAfter, 30, false);
+  txt(s, 20, 16, opts.title || '', { style: 'fill:var(--text-muted);font-size:11px' });
+  if (opts.arrow) { el('path', { d: `M${20 + opts.arrow[0] * p},24 H${20 + opts.arrow[1] * p}`, stroke: 'var(--text-normal)', 'marker-end': 'url(#arrow)' }, s); }
+}
+mini('casA', [{ id: 'B-3', s: 0, d: 50 }, { id: 'B-4', s: 55, d: 60 }, { id: 'M-1', s: 115, d: 0 }, { id: 'B-8', s: 120, d: 50 }],
+  [{ id: 'B-3', s: 21, d: 50 }, { id: 'B-4', s: 76, d: 60 }, { id: 'M-1', s: 136, d: 0 }, { id: 'B-8', s: 141, d: 50 }], { title: 'dashed = before · solid = after', arrow: [50, 71] });
+mini('casB', [{ id: 'B-3', s: 0, d: 50 }, { id: 'B-4', s: 55, d: 60 }, { id: 'M-1', s: 115, d: 0 }, { id: 'B-8', s: 120, d: 50 }],
+  [{ id: 'B-3', s: 21, d: 50 }, { id: 'B-4', s: 55, d: 60, bad: true }, { id: 'M-1', s: 115, d: 0 }, { id: 'B-8', s: 120, d: 50 }], { title: 'B-4 now overlaps B-3 → smell', arrow: [50, 71] });
+mini('casC', [{ id: 'B-3', s: 0, d: 50 }, { id: 'B-4', s: 70, d: 60 }, { id: 'B-8', s: 135, d: 50 }],
+  [{ id: 'B-3', s: 30, d: 50 }, { id: 'B-4', s: 80, d: 60 }, { id: 'B-8', s: 140, d: 50 }], { title: 'push: B-3 +30d → B-4 +10d (slack 20d), B-8 +5d', arrow: [50, 80] });
+
+/* ========================= 6. stats ========================= */
+// SAMPLE closed bets: estimate days, actual days, days past deadline (<=0 on time), quarter closed
+const SAMPLE = [
+  ['B-21', '2025 Q3', 28, 41, 6], ['B-22', '2025 Q3', 56, 60, -10], ['B-23', '2025 Q3', 14, 30, 12],
+  ['B-24', '2025 Q4', 42, 95, 40], ['B-25', '2025 Q4', 21, 20, -14], ['B-26', '2025 Q4', 84, 150, 51], ['B-27', '2025 Q4', 35, 52, 9],
+  ['B-28', '2026 Q1', 30, 44, -2], ['B-29', '2026 Q1', 70, 98, 18], ['B-30', '2026 Q1', 14, 13, -7],
+  ['B-6', '2026 Q2', 56, 41, -20], ['B-31', '2026 Q2', 28, 35, -3], ['B-32', '2026 Q2', 63, 120, 33], ['B-33', '2026 Q2', 21, 27, 2],
+  ['B-5', '2026 Q3', 126, 192, 40], ['B-34', '2026 Q3', 42, 46, -6], ['B-35', '2026 Q3', 10, 12, -1],
+  ['B-7', '2026 Q4', 63, 57, -18], ['B-36', '2026 Q4', 28, 30, -4], ['B-37', '2026 Q4', 49, 66, 8],
+].map(([id, q, est, act, late]) => ({ id, q, est, act, late, ratio: act / est }));
+const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+function stats() {
+  const onTime = SAMPLE.filter((b) => b.late <= 0).length;
+  const lateOnes = SAMPLE.filter((b) => b.late > 0);
+  const tiles = [
+    ['Deadlines hit', `${Math.round((onTime / SAMPLE.length) * 100)}%`, `${onTime} of ${SAMPLE.length} closed bets`],
+    ['Median slip when late', `+${median(lateOnes.map((b) => b.late))}d`, `${lateOnes.length} late bets`],
+    ['Personal multiplier', `×${median(SAMPLE.map((b) => b.ratio)).toFixed(2)}`, 'median actual ÷ estimate'],
+    ['Reschedules / bet', '1.8', '41% came from a cascade'],
+  ];
+  document.getElementById('tiles').innerHTML = tiles.map(([k, v, s]) => `<div class="card tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+
+  // --- per quarter stacked columns
+  const qs = [...new Set(SAMPLE.map((b) => b.q))];
+  const data = qs.map((q) => ({ q, on: SAMPLE.filter((b) => b.q === q && b.late <= 0).length, late: SAMPLE.filter((b) => b.q === q && b.late > 0).length }));
+  const W = 360, H = 220, m = { l: 26, r: 8, t: 26, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const maxY = 4, bw = iw / qs.length;
+  const s = el('svg', { viewBox: `0 0 ${W} ${H}` });
+  legend(s, [['On time', 'var(--chart-ontime)'], ['Late', 'url(#hatch-late)']]);
+  const gy = el('g', { class: 'grid' }, s), ax = el('g', { class: 'axis' }, s);
+  for (let v = 0; v <= maxY; v++) { const y = m.t + ih - (v / maxY) * ih; el('line', { x1: m.l, x2: W - m.r, y1: y, y2: y }, gy); txt(ax, m.l - 8, y + 4, v, { 'text-anchor': 'end' }); }
+  data.forEach((d, i) => {
+    const x = m.l + i * bw + bw * 0.22, w = bw * 0.56; let y = m.t + ih;
+    const hOn = (d.on / maxY) * ih, hLate = (d.late / maxY) * ih;
+    const g1 = el('rect', { x, y: y - hOn, width: w, height: Math.max(0, hOn), fill: 'var(--chart-ontime)', rx: 0 }, s);
+    const g2 = el('rect', { x, y: y - hOn - hLate - (hLate ? 2 : 0), width: w, height: Math.max(0, hLate), fill: 'url(#hatch-late)', rx: 3 }, s);
+    for (const r of [g1, g2]) tipOn(r, `<b>${d.q}</b><div class="row"><span>on time</span><span>${d.on}</span></div><div class="row"><span>late</span><span>${d.late}</span></div>`);
+    txt(ax, x + w / 2, H - 8, d.q.replace('20', '’').replace(' ', ' '), { 'text-anchor': 'middle' });
+  });
+  mount('chQ', s);
+
+  // --- ratio dot strip (log scale)
+  const s2 = el('svg', { viewBox: `0 0 ${W} ${H}` });
+  legend(s2, [['On time', 'var(--chart-ontime)'], ['Late', 'var(--chart-late)']]);
+  const lx = (r) => m.l + 6 + ((Math.log2(r) - Math.log2(0.5)) / (Math.log2(4) - Math.log2(0.5))) * (iw - 12);
+  const ax2 = el('g', { class: 'axis' }, s2), gy2 = el('g', { class: 'grid' }, s2);
+  for (const r of [0.5, 1, 1.5, 2, 3, 4]) { el('line', { x1: lx(r), x2: lx(r), y1: m.t, y2: H - m.b }, gy2); txt(ax2, lx(r), H - 8, `×${r}`, { 'text-anchor': 'middle' }); }
+  el('line', { x1: lx(1), x2: lx(1), y1: m.t, y2: H - m.b, class: 'ref' }, s2);
+  txt(s2, lx(1) + 4, m.t + 10, 'as estimated', { class: 'lbl', style: 'fill:var(--text-muted)' });
+  const sorted = [...SAMPLE].sort((a, b) => a.ratio - b.ratio); const lanesX = [];
+  sorted.forEach((b) => {
+    const x = lx(Math.min(4, b.ratio)); let lane = 0; while (lanesX.some((p) => p.lane === lane && Math.abs(p.x - x) < 11)) lane++; lanesX.push({ x, lane });
+    const y = H - m.b - 14 - lane * 13;
+    const c = el('circle', { cx: x, cy: y, r: 5, fill: b.late > 0 ? 'var(--chart-late)' : 'var(--chart-ontime)', stroke: 'var(--background-secondary)', 'stroke-width': 2 }, s2);
+    tipOn(c, `<b>${b.id}</b><div class="row"><span>estimate</span><span>${b.est}d</span></div><div class="row"><span>actual</span><span>${b.act}d</span></div><div class="row"><span>ratio</span><span>×${b.ratio.toFixed(2)}</span></div>`);
+  });
+  const med = median(SAMPLE.map((b) => b.ratio));
+  el('line', { x1: lx(med), x2: lx(med), y1: m.t + 16, y2: H - m.b, stroke: 'var(--text-normal)', 'stroke-width': 1.5 }, s2);
+  txt(s2, lx(med) + 4, m.t + 26, `median ×${med.toFixed(2)}`, { class: 'lbl' });
+  mount('chR', s2);
+
+  // --- lateness histogram
+  const bins = [['1–7d', 1, 7], ['8–30d', 8, 30], ['31–60d', 31, 60], ['60d+', 61, 9999]];
+  const counts = bins.map(([l, a, b]) => ({ l, n: lateOnes.filter((x) => x.late >= a && x.late <= b).length }));
+  const s3 = el('svg', { viewBox: `0 0 ${W} ${H}` }); const ax3 = el('g', { class: 'axis' }, s3), gy3 = el('g', { class: 'grid' }, s3);
+  const max3 = 5, bw3 = iw / bins.length;
+  for (let v = 0; v <= max3; v++) { const y = m.t + ih - (v / max3) * ih; el('line', { x1: m.l, x2: W - m.r, y1: y, y2: y }, gy3); txt(ax3, m.l - 8, y + 4, v, { 'text-anchor': 'end' }); }
+  counts.forEach((c, i) => {
+    const x = m.l + i * bw3 + 2, w = bw3 - 4, h = (c.n / max3) * ih;
+    const r = el('rect', { x, y: m.t + ih - h, width: w, height: h, fill: 'var(--chart-late)', rx: 3 }, s3);
+    tipOn(r, `<b>${c.l} late</b><div class="row"><span>bets</span><span>${c.n}</span></div>`);
+    txt(s3, x + w / 2, m.t + ih - h - 5, c.n, { class: 'lbl', 'text-anchor': 'middle' });
+    txt(ax3, x + w / 2, H - 8, c.l, { 'text-anchor': 'middle' });
+  });
+  txt(s3, m.l, 14, 'Single series: late bets only, by days past deadline', { class: 'lbl', style: 'fill:var(--text-muted)' });
+  mount('chH', s3);
+
+  // --- trend line
+  const W4 = 640, H4 = 200, s4 = el('svg', { viewBox: `0 0 ${W4} ${H4}` });
+  const tr = qs.map((q) => ({ q, r: median(SAMPLE.filter((b) => b.q === q).map((b) => b.ratio)) }));
+  const iw4 = W4 - m.l - 20, ih4 = H4 - m.t - m.b; const yv = (r) => m.t + ih4 - ((r - 0.8) / (2.0 - 0.8)) * ih4; const xv = (i) => m.l + 20 + (i / (qs.length - 1)) * (iw4 - 30);
+  const ax4 = el('g', { class: 'axis' }, s4), gy4 = el('g', { class: 'grid' }, s4);
+  for (const r of [0.8, 1, 1.2, 1.4, 1.6, 1.8, 2.0]) { el('line', { x1: m.l, x2: W4 - 10, y1: yv(r), y2: yv(r) }, gy4); txt(ax4, m.l + 6, yv(r) - 3, `×${r.toFixed(1)}`, {}); }
+  el('line', { x1: m.l, x2: W4 - 10, y1: yv(1), y2: yv(1), class: 'ref' }, s4);
+  el('path', { d: tr.map((t, i) => `${i ? 'L' : 'M'}${xv(i)},${yv(t.r)}`).join(' '), fill: 'none', stroke: 'var(--interactive-accent)', 'stroke-width': 2 }, s4);
+  tr.forEach((t, i) => {
+    const c = el('circle', { cx: xv(i), cy: yv(t.r), r: 4.5, fill: 'var(--interactive-accent)', stroke: 'var(--background-secondary)', 'stroke-width': 2 }, s4);
+    el('circle', { cx: xv(i), cy: yv(t.r), r: 12, fill: 'transparent' }, s4).addEventListener('pointermove', (e) => showTip(e, `<b>${t.q}</b><div class="row"><span>median ratio</span><span>×${t.r.toFixed(2)}</span></div>`));
+    txt(ax4, xv(i), H4 - 8, t.q, { 'text-anchor': 'middle' });
+  });
+  txt(s4, xv(tr.length - 1) - 4, yv(tr[tr.length - 1].r) - 10, `×${tr[tr.length - 1].r.toFixed(2)}`, { class: 'lbl', 'text-anchor': 'end' });
+  mount('chT', s4);
+
+  document.getElementById('tbl').innerHTML = `<table class="data"><tr><th>bet</th><th>closed</th><th>estimate</th><th>actual</th><th>× ratio</th><th>vs deadline</th></tr>${SAMPLE.map((b) => `<tr><td>${b.id}</td><td>${b.q}</td><td>${b.est}d</td><td>${b.act}d</td><td>${b.ratio.toFixed(2)}</td><td>${b.late > 0 ? '+' + b.late + 'd late' : 'on time'}</td></tr>`).join('')}</table>`;
+}
+function legend(s, items) { let x = 26; for (const [l, c] of items) { el('rect', { x, y: 6, width: 12, height: 10, rx: 2, fill: c }, s); txt(s, x + 16, 15, l, { class: 'lbl', style: 'fill:var(--text-muted)' }); x += 30 + l.length * 6.5; } }
+function mount(id, s) { const h = document.getElementById(id); h.innerHTML = ''; h.appendChild(s); }
+const ctip = Object.assign(document.createElement('div'), { className: 'tip' }); document.body.appendChild(ctip); ctip.style.position = 'fixed';
+function showTip(e, html) { ctip.innerHTML = html; ctip.style.display = 'block'; ctip.style.left = e.clientX + 14 + 'px'; ctip.style.top = e.clientY + 14 + 'px'; }
+function tipOn(node, html) { node.addEventListener('pointermove', (e) => showTip(e, html)); node.addEventListener('pointerleave', () => (ctip.style.display = 'none')); node.style.cursor = 'default'; }
+document.addEventListener('pointermove', (e) => { if (!e.target.closest('.chart svg circle, .chart svg rect')) ctip.style.display = 'none'; });
+
+/* ========================= theme ========================= */
+document.getElementById('themeBtn').onclick = (e) => {
+  const light = document.body.classList.toggle('theme-light'); document.body.classList.toggle('theme-dark', !light);
+  e.target.textContent = light ? 'Dark theme' : 'Light theme';
+};
+
+syncChips(); render(); zoomStrip(); anatomy(); stats();
+</script>
+</body>
+</html>
