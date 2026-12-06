@@ -46,9 +46,9 @@ statistics panel shows how well deadlines and estimates hold up. It works on the
 | T5 | **Shift the whole chain, both ways** (Q1). Moving a bet by Δ moves every unfinished note downstream of it by Δ, also when Δ is negative. "Push on overlap" is not built. Finished bets (won, killed) never move. (User, 2026-12-06.) |
 | T6 | **The deadline stays put when a bet is rescheduled** (Q5), directly or by the cascade. Only `started` moves (and `estimate` when the end handle is dragged), so the planned end moves and the deadline doesn't. A bet whose planned end passes its deadline shows red hatching and gets the smell `planned-past-deadline`. The deadline changes only when it is set on purpose, in the inspector's date field (which is how an extension sets its new deadline today). (User, 2026-12-06; replaces the mockups, which move the deadline too.) |
 | T7 | **Bands are derived routes, not frames.** A band per fixed point, in id order (as D21), holding every bet and milestone whose `serves` chain reaches it. A note on two routes shows once, in the route of the lowest fixed-point id. Notes that reach no fixed point go in a last **"No route"** band (they are also the `orphan-bet` smell). Frames and free cards are not drawn on the timeline. (User, 2026-12-06.) |
- (User, 2026-12-06.) |
- (User, 2026-12-06.) |
- (User, 2026-12-06.) |
+| T8 | **Rows are packed automatically, and nothing is stored** (supersedes moodboard "positions keep y"). Within a band, bars pack greedily by start; a `next` sequel takes its predecessor's row when free. The vertical order can't be dragged in this plan. (User, 2026-12-06.) |
+| T9 | **Undated bets draw as a dashed "unscheduled" bar** right after their prerequisites end (or at today when they have none), 4 weeks long, and can't be dragged until they get a `started` (Q3). An active bet without `started` is a smell. (User, 2026-12-06.) |
+| T15 | **No schema migration.** The new fields are optional, and existing notes fall back: estimate = `deadline − started`, end of a won or killed bet = the date of the log line that recorded the status, else `deadline`. A closed bet without `ended` is **not** a smell. (User, 2026-12-06.) |
 
 ### Decisions taken in this plan (open to the user's veto)
 
