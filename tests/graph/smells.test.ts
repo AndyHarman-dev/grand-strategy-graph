@@ -3,7 +3,10 @@ import { findSmells } from '../../src/core/smells';
 import { graphOf, md, migratedTestVault } from '../support/v2';
 
 const smellsOf = async (files: Record<string, string>, today = '2026-10-01') => findSmells(await graphOf(files), { today });
-const brief = (smells: Awaited<ReturnType<typeof smellsOf>>) => smells.map((s) => `${s.code} ${s.node}`);
+/** The timeline smells (T1) have their own tests below; the older cases leave them out (their bets all start on one day). */
+const TIMELINE_CODES = ['starts-before-prerequisite', 'active-without-start', 'planned-past-deadline'];
+const brief = (smells: Awaited<ReturnType<typeof smellsOf>>, all = false) =>
+  smells.filter((s) => all || !TIMELINE_CODES.includes(s.code)).map((s) => `${s.code} ${s.node}`);
 
 /** Minimal vault: one fixed point plus whatever notes the case adds. */
 const vault = (extra: Record<string, string>): Record<string, string> => ({
@@ -11,7 +14,7 @@ const vault = (extra: Record<string, string>): Record<string, string> => ({
   ...extra,
 });
 const bet = (id: string, fm: Record<string, unknown> = {}) => ({
-  [`Strategy/${id}.md`]: md({ id, type: 'bet', status: 'active', serves: ['[[FP-1]]'], ...fm }),
+  [`Strategy/${id}.md`]: md({ id, type: 'bet', status: 'active', started: '2026-09-01', serves: ['[[FP-1]]'], ...fm }),
 });
 const milestone = (id: string, fm: Record<string, unknown> = {}) => ({
   [`Strategy/${id}.md`]: md({ id, type: 'milestone', status: 'open', serves: ['[[FP-1]]'], ...fm }),
@@ -23,7 +26,8 @@ const assumption = (id: string, fm: Record<string, unknown> = {}) => ({
 describe('findSmells over the migrated test vault', () => {
   it('finds exactly the smells the fixture was built with', async () => {
     const smells = await smellsOf(migratedTestVault(), '2026-10-20');
-    expect(brief(smells)).toEqual([
+    expect(brief(smells, true)).toEqual([
+      'starts-before-prerequisite B-4', // started 2026-08-01, the day B-3 did; B-3 and B-5 end later
       'falsified-dependency B-3', // A-3 falsified, B-3 active
       'gating-violation B-1', // A-2 unverified with no verify-by
       'gating-violation B-4', // same A-2

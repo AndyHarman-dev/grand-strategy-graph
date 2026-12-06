@@ -1,5 +1,5 @@
 ---
-status: Pending
+status: In progress
 ---
 
 # Strategy timeline: the graph laid out as a Gantt chart
@@ -109,6 +109,21 @@ the actual end past it. Notes written before this plan need no `created` line.
   two routes, the "No route" band, an undated bet, a milestone with and without `target`, each T15 fallback, bad
   durations, and a `requires` cycle (must terminate, and is reported, not looped on).
 - **Not in this phase:** writing anything.
+- **Done (2026-12-06).** As built, beyond the list above:
+  - **Flagged links hold running bets only.** A link is flagged (and `starts-before-prerequisite` raised) only when the
+    later bet is `active` or `extended`. The plugin writes `started` at creation, so a dormant sequel's `started` is the
+    day it was written, not a plan; flagging it would be noise on every sequel in the real vault.
+  - **A milestone serving a bet (or a milestone) is a finish → start link too** (D17: a milestone serves what starts
+    from it), beside the bet → milestone `serves` T3 names. A bet serving a bet is not: it contributes, it doesn't precede.
+  - **A bet with neither `estimate` nor `deadline`** is drawn 4 weeks long (`estimateSource: 'default'`), like an
+    unscheduled one. An unfinished, non-dormant bet past its planned end has an actual end of today, so what follows it
+    (unscheduled bets, milestones) waits for it.
+  - **`started` is checked (`invalid-date`) on bets only**, and never gives `field-not-allowed`: other types never had it.
+  - **Two more log forms are parsed**: `Deadline 2026-12-01 → 2027-01-15.` (the deadline before an extension, see T2)
+    and status lines (`Won.`, `Killed. …`), whose date is a closed bet's end (T15). `buildTimeline` takes the parsed
+    lines as an optional `logs` map; without bodies both fall back (no previous deadline; end at the deadline).
+  - `src/core/duration.ts` also holds calendar days (`toDay`/`fromDay`, UTC day numbers) and signed deltas
+    (`formatDelta` writes `+3w` / `−1w` with a real minus).
 
 ## Phase T2 — Reschedule intents and the cascade
 
@@ -126,7 +141,13 @@ the actual end past it. Notes written before this plan need no `created` line.
     - `restore-schedule { values }` for undo (T13): writes the given previous values back and logs "Reschedule undone.".
   - `set-status` and `kill-activate-next`: becoming won or killed also sets `ended: <today>`; leaving won or killed
     empties it.
-  - `set-date` keeps working for `deadline` alone (the inspector's existing field), with no cascade.
+  - `set-date` keeps working for `deadline` alone (the inspector's existing field), with no cascade. It also logs
+    `Deadline <old> → <new>.` when a deadline is replaced (from T1: the timeline reads it for an extended bet's earlier
+    deadline flag).
+  - `set-status` to won or killed logs `Won.` / `Killed.` (from T1: the end of a closed bet with no `ended`, T15, is read
+    from that line; `kill-activate-next` already writes `Killed. …`).
+  - *Proposed (open to the user's veto):* activating a dormant bet (`kill-activate-next`, or `set-status active` from
+    dormant) also sets `started: <today>`, since its `started` is only its creation date (see T1, "Done").
 - **Tests.** Shift by +Δ and −Δ, alone, a chain through a milestone, two prerequisites feeding one bet, locked
   notes in the chain, the exact log text, and `ended` on every status path. Through `tests/characterization/v2-graph.test.ts`:
   a note after any of these writes still builds a clean graph.
@@ -272,6 +293,14 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
       date, else deadline, for old closed bets), and doesn't want start → start or lagged links.
     - The user accepted T10–T14. Every decision is now locked; the plan is ready for Phase T1.
   - **Verification:** none yet (plan only).
+  - **Phase T1 done** (schema fields, `duration.ts`, `schedule-log.ts`, `timeline.ts`, three smells; deviations under
+    "Done" in T1). Verification (cloud): `npm run typecheck`, `npm test` (487 passed, 44 new in `tests/timeline/`),
+    `npm run build`, and the e2e suite without `@visual` (87 passed). The new smells show on the graph at once: the
+    migrated test vault gains `starts-before-prerequisite` on B-4 (the smells panel e2e expects the new group).
+    - This cloud image has Chromium build 1243, not the pinned 1194, so e2e ran with `executablePath:
+      /opt/pw-browsers/chromium` from a throwaway config. Two `@visual` tests (inspector, smells panel) fail there on
+      the base commit too, so their baselines were left alone.
+    - Unverified (user, local): the new smells in Obsidian.
 
 ## Decisions Log
 

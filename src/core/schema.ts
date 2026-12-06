@@ -114,6 +114,14 @@ export interface GraphNode {
   deadline: string | null;
   /** `verify-by` (assumptions), as written. */
   verifyBy: string | null;
+  /** `started` (bets), as written. */
+  started: string | null;
+  /** `estimate` (bets), as written: a duration such as `6w` (see `duration.ts`). */
+  estimate: string | null;
+  /** `ended` (bets): when it was won or killed, as written. */
+  ended: string | null;
+  /** `target` (milestones that require nothing), as written. */
+  target: string | null;
   frontmatter: Record<string, unknown>;
 }
 
@@ -139,6 +147,7 @@ export type IssueCode =
   | 'missing-id'
   | 'duplicate-id'
   | 'invalid-date'
+  | 'invalid-duration'
   | 'field-not-allowed'
   | 'malformed-link'
   | 'dangling-link'
