@@ -146,12 +146,28 @@ the actual end past it. Notes written before this plan need no `created` line.
     deadline flag).
   - `set-status` to won or killed logs `Won.` / `Killed.` (from T1: the end of a closed bet with no `ended`, T15, is read
     from that line; `kill-activate-next` already writes `Killed. …`).
-  - *Proposed (open to the user's veto):* activating a dormant bet (`kill-activate-next`, or `set-status active` from
-    dormant) also sets `started: <today>`, since its `started` is only its creation date (see T1, "Done").
+  - Activating a dormant bet (`kill-activate-next`, or `set-status active` from dormant) also sets `started: <today>`,
+    since its `started` is only its creation date (see T1, "Done"). (User, 2026-12-06.)
 - **Tests.** Shift by +Δ and −Δ, alone, a chain through a milestone, two prerequisites feeding one bet, locked
   notes in the chain, the exact log text, and `ended` on every status path. Through `tests/characterization/v2-graph.test.ts`:
   a note after any of these writes still builds a clean graph.
 - **Golden diff:** none expected (creation output doesn't change in this phase).
+- **Done (2026-12-06).** As built, beyond the list above:
+  - `cascade(graph, timeline, request, today)` also returns the **preview** (`buildTimeline` over the graph with the
+    moved values), so the renderer draws exactly what will be written; a test checks the timeline after the writes
+    equals it.
+  - **The chain is pushed by Δstart + Δestimate**: dragging the end handle moves what follows as well (not with `alone`).
+  - **The cascade stops at a won or killed bet** (it never moves, and neither does what follows it: that waited for it,
+    and it is done). Those are reported in `locked`.
+  - Unscheduled bets after the moved one are reported as `derived`, like milestones: their place follows from their
+    prerequisites, so nothing is written.
+  - **A bet whose estimate came from `deadline − started` gets that estimate written when it moves**; otherwise its
+    planned end would stay on the deadline, against T6.
+  - The `reschedule` plan carries `undo` (the old `started`/`estimate` per written note) for the toast's Undo, which the
+    UI hands back as `restore-schedule`. An estimate the note didn't have is emptied on undo (`estimate:` stays as an
+    empty key, as `set-field` does), which the graph reads as absent.
+  - The killed bet in `kill-activate-next` gets `ended` but no extra `Killed.` line: its existing `Killed. Activating …`
+    line is already read as the status line. `set-status` writes `ended` only when the note has a value to empty.
 
 ## Phase T3 — Creation flows write `estimate`
 
@@ -301,6 +317,12 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
       /opt/pw-browsers/chromium` from a throwaway config. Two `@visual` tests (inspector, smells panel) fail there on
       the base commit too, so their baselines were left alone.
     - Unverified (user, local): the new smells in Obsidian.
+  - The user approved setting `started` when a dormant bet is activated.
+  - **Phase T2 done** (`cascade.ts`, `reschedule`/`restore-schedule`, `ended` and `started` on status changes, the
+    `Deadline` log line; deviations under "Done" in T2). Verification (cloud): typecheck, `npm test` (506 passed: 18 new
+    in `tests/timeline/reschedule.test.ts`, one in `v2-graph.test.ts`), build, e2e without `@visual` (87 passed, same
+    throwaway browser config). No golden diff. `tests/graph/edits.test.ts`: kill → activate next now plans 6 writes,
+    not 4 (deliberate). Nothing in the UI calls the new intents yet (T4).
 
 ## Decisions Log
 

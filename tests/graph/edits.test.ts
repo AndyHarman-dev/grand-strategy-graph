@@ -162,9 +162,9 @@ describe('log', () => {
 describe('kill → activate next', () => {
   it('kills the bet, activates its dormant sequel and logs in both notes, in one plan', async () => {
     const { plan, graph: g } = await run({ kind: 'kill-activate-next', key: 'B-1' });
-    expect(plan!.writes).toHaveLength(4);
-    expect(node(g, 'B-1').status).toBe('killed');
-    expect(node(g, 'B-2').status).toBe('active');
+    expect(plan!.writes).toHaveLength(6);
+    expect(node(g, 'B-1')).toMatchObject({ status: 'killed', ended: TODAY }); // timeline T2
+    expect(node(g, 'B-2')).toMatchObject({ status: 'active', started: TODAY }); // its started was its creation date
     expect(vault.files[B1]).toContain('- 2026-10-04: Killed. Activating [[B-2 Apply for a digital nomad visa]].');
     expect(vault.files[B2]).toContain('- 2026-10-04: Activated: [[B-1 Get a D7 visa]] was killed.');
   });

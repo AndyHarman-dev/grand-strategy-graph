@@ -35,6 +35,15 @@ export interface ActionPlan {
   notice: string;
   /** The note a creation plan makes, for the caller that has to refer to it (promoting a card). Set by `edits.ts`, not by the planners, whose plans the goldens pin. */
   created?: { id: string; path: string };
+  /** For a reschedule (timeline T13): the values to hand `restore-schedule` to undo it. Set by `edits.ts`. */
+  undo?: ScheduleRestore[];
+}
+
+/** One bet's schedule as it was: what `restore-schedule` writes back (`estimate` null empties the field). */
+export interface ScheduleRestore {
+  key: string;
+  started: string;
+  estimate: string | null;
 }
 
 /** The folder the plugin creates each pickable type in. Every type in RELATIONS needs one. */
