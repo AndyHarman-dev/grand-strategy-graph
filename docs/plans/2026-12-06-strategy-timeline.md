@@ -46,6 +46,9 @@ statistics panel shows how well deadlines and estimates hold up. It works on the
 | T5 | **Shift the whole chain, both ways** (Q1). Moving a bet by Δ moves every unfinished note downstream of it by Δ, also when Δ is negative. "Push on overlap" is not built. Finished bets (won, killed) never move. (User, 2026-12-06.) |
 | T6 | **The deadline stays put when a bet is rescheduled** (Q5), directly or by the cascade. Only `started` moves (and `estimate` when the end handle is dragged), so the planned end moves and the deadline doesn't. A bet whose planned end passes its deadline shows red hatching and gets the smell `planned-past-deadline`. The deadline changes only when it is set on purpose, in the inspector's date field (which is how an extension sets its new deadline today). (User, 2026-12-06; replaces the mockups, which move the deadline too.) |
 | T7 | **Bands are derived routes, not frames.** A band per fixed point, in id order (as D21), holding every bet and milestone whose `serves` chain reaches it. A note on two routes shows once, in the route of the lowest fixed-point id. Notes that reach no fixed point go in a last **"No route"** band (they are also the `orphan-bet` smell). Frames and free cards are not drawn on the timeline. (User, 2026-12-06.) |
+ (User, 2026-12-06.) |
+ (User, 2026-12-06.) |
+ (User, 2026-12-06.) |
 
 ### Decisions taken in this plan (open to the user's veto)
 
@@ -54,14 +57,11 @@ Each is the mockup's default unless the reason says otherwise.
 
 | # | Decision | Why |
 |---|---|---|
-| T8 | **Rows are packed automatically, and nothing is stored** (supersedes moodboard "positions keep y"). Within a band, bars pack greedily by start; a `next` sequel takes its predecessor's row when free. The vertical order can't be dragged in this plan. | Storing a row per note means a new `.gsmap` section and its write path for little gain at about 25 bets. It can be added later without breaking anything. |
-| T9 | **Undated bets draw as a dashed "unscheduled" bar** right after their prerequisites end (or at today when they have none), 4 weeks long, and can't be dragged until they get a `started` (Q3). An active bet without `started` is a smell. | It keeps the bar next to the work it follows, where a separate tray would hide it. |
 | T10 | **The current position becomes the today line** (Q4). Its node isn't drawn on the timeline; it stays on the graph. | A dated line already says "now". |
 | T11 | **Assumptions are markers, not boxes** (Q6): a ◇ on the host bar at `verify-by`, in the status colour. Tapping it selects the assumption, and the inspector edits it as today. | Boxes would double each row's height. |
 | T12 | **The timeline is its own renderer, not React Flow.** `<StrategyTimeline>` draws in SVG from pure layout data. It reuses the inspector, smells list, review walk, menu builders and phone surfaces (`Sheet`, `DockCard`, `PeekCard`, `ActionSheet`). | React Flow zooms both axes together, but the timeline must zoom time only while rows keep their height. Both mockups prove a plain SVG renderer is small. |
 | T13 | **Reschedules get undo.** A reschedule (drag, sheet or inspector) shows a toast with Undo. Undo runs a `restore-schedule` intent that writes the previous values back and logs "reschedule undone". Only the last reschedule can be undone, and only until the view closes. | A cascade changes several notes at once; one drag in the wrong place must be cheap to take back. |
 | T14 | **Phone: the reschedule sheet *and* Edit schedule drag.** Long-press always opens actions (D22), and a drag only reschedules when Edit schedule is on (like Edit layout, not remembered: O5). The phone opens at the Year zoom. | As in the phone mockup. The sheet is precise and can't fire by accident; drag is quicker for rough planning. |
-| T15 | **No schema migration.** The new fields are optional, and existing notes fall back: estimate = `deadline − started`, end of a won or killed bet = the date of the log line that recorded the status, else `deadline`. A closed bet without `ended` is **not** a smell. | The real vault already holds closed bets without `ended`; flagging them all would be noise. |
 
 ### Schema additions (all optional)
 
@@ -264,11 +264,10 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
 
 ## Open items
 
-- **Start → start links / overlap with a lag** (raised 2026-12-06 while discussing parallel bets). Not in this
-  plan. If wanted, it is a new relation or a flag on `requires`, so it would need its own decision on the schema.
+- **Start → start links / overlap with a lag**: not wanted (user, 2026-12-06); finish → start is enough (T3).
 - **Milestone needing bets from two routes** (phone page, P1). Under T7 it sits in the route of the lowest
   fixed-point id, and the links from the other route run up to its header. Confirm, or ask for it in both headers.
-- **Dragging rows up and down** (T8). Deferred until the automatic packing proves wrong in the real vault.
+- **Dragging rows up and down** (T8). Deferred (user, 2026-12-06) until the automatic packing proves wrong in the real vault.
 
 ## Change Log
 
@@ -277,6 +276,8 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
   - **Decisions:** T1–T3 from the user; T4–T15 proposed in this plan, open to veto.
     - Clarifying questions: the user confirmed T4, T5 and T7 and changed T6 (the deadline stays put instead of moving
       with the start). All four moved to Decisions locked.
+    - Second round: the user confirmed T8 (automatic rows), T9 (dashed bar after the prerequisites) and T15 (log-line
+      date, else deadline, for old closed bets), and doesn't want start → start or lagged links.
   - **Verification:** none yet (plan only).
 
 ## Decisions Log
