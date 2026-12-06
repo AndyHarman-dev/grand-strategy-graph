@@ -19,6 +19,7 @@ const BET_CASES: Record<string, any> = {
     y: '20000 EUR saved :  ',
     z: 'ten months',
     deadline: '2027-08-01',
+    estimate: '43w',
     servesBasenames: ['FP-2 Own a profitable ceramics studio', 'B-7  Part-time barista job'],
     ultimatelyServesBasenames: ['FP-1 Live in Portugal'],
     requiresBasenames: ['B-3 Sell pottery at weekend markets'],

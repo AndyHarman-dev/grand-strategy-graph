@@ -182,6 +182,18 @@ the actual end past it. Notes written before this plan need no `created` line.
   overlap, a cascade chain through a milestone, an extended bet, an undated active bet, a closed bet without
   `ended`. Update `test-vault/ANOMALIES.md`, and call out the `tests/migration/__golden__/` diff, which is
   deliberate too.
+- **Done (2026-12-06)**, except the test-vault notes:
+  - Estimate field in the desktop bet modal and in the graph's quick-create (which is also the phone's form sheet). It
+    follows the deadline (`estimateFromDeadline`: deadline − today) until typed in. A value that isn't a duration is
+    refused: the modal shows a notice and stays open, `planBet` refuses with "Nothing was created."
+  - `buildBetContent` writes `estimate:` after `started:`, tidied (`6 W` → `6w`); empty writes no key.
+  - Golden diff (deliberate): `content/bet-full.md` and `flows/bet-mixed/…/B-9 Open a pop-up shop.md` each gain one
+    `estimate:` line, because their inputs now carry an estimate. Every other golden is unchanged.
+  - **Test-vault notes deferred to T4.** The test vault already has dated bets, an overlap (B-3/B-4) and closed bets
+    without `ended` (B-5, B-6), so the dev page will show bars. It has no milestone chain, extended bet or undated active
+    bet, but adding notes changes the migration goldens, the migrated-vault smell tests, e2e counts and four `@visual`
+    baselines that this cloud image can't regenerate (its Chromium differs). T4 decides: add them to `test-vault/`, or
+    give the dev page a separate synthetic `?vault=timeline` fixture that touches none of those.
 
 ## Phase T4 — Timeline view on the desktop
 
@@ -323,6 +335,10 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
     in `tests/timeline/reschedule.test.ts`, one in `v2-graph.test.ts`), build, e2e without `@visual` (87 passed, same
     throwaway browser config). No golden diff. `tests/graph/edits.test.ts`: kill → activate next now plans 6 writes,
     not 4 (deliberate). Nothing in the UI calls the new intents yet (T4).
+  - **Phase T3 done** (estimate on creation; test-vault notes deferred to T4, see T3). Verification (cloud):
+    typecheck, `npm test` (511 passed), build, full e2e (92 passed; the 3 failures are `@visual`: the 2 that fail on the
+    base commit in this image, and the phone portrait screenshot, which has no committed baseline). Golden diff as
+    listed under T3. Unverified (user, local): the modal's Estimate field in Obsidian.
 
 ## Decisions Log
 

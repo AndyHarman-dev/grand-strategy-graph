@@ -26,6 +26,8 @@ export interface BetFields {
   y: string;
   z: string;
   deadline: string;
+  /** Planned duration (`6w`); optional (timeline T3). */
+  estimate?: string;
 }
 
 export interface AssumptionFields {
@@ -327,6 +329,7 @@ export function planIntent(intent: Intent, env: EditEnv): ActionPlan | PlanError
           y: intent.form.y.trim() || title,
           z: intent.form.z.trim(),
           deadline: intent.form.deadline.trim(),
+          ...(intent.form.estimate?.trim() ? { estimate: intent.form.estimate.trim() } : {}),
           servesFiles: serves.map(refOf),
           assumptionRows: [],
           // A sequel waits for its predecessor to be killed (`kill-activate-next` only starts a dormant one).

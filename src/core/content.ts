@@ -72,6 +72,8 @@ export interface BetContentOptions {
   y: string;
   z: string;
   deadline: string;
+  /** Planned duration (`6w`). Optional: empty writes no key, so older templates stay valid (timeline T3). */
+  estimate?: string;
   servesBasenames: string[];
   ultimatelyServesBasenames?: string[];
   requiresBasenames?: string[];
@@ -85,6 +87,7 @@ export interface BetContentOptions {
 /** Bet note, mirroring Templates/Bet Template.md. */
 export function buildBetContent(opts: BetContentOptions): string {
   const frontmatter = ['---', 'id: ' + opts.id, 'type: bet', 'status: ' + (opts.status ?? 'active'), 'started: ' + opts.today];
+  if (opts.estimate?.trim()) frontmatter.push('estimate: ' + opts.estimate.trim());
   frontmatter.push('deadline:' + (opts.deadline ? ' ' + opts.deadline : ''));
   frontmatter.push('expected-result: ' + yamlString(opts.y));
   frontmatter.push(...linkList('serves', opts.servesBasenames));

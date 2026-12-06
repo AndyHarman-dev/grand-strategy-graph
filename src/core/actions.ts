@@ -10,6 +10,7 @@
 import { ASSUMPTIONS_FOLDER, BETS_FOLDER, FIXED_POINTS_FOLDER, MILESTONES_FOLDER } from './constants';
 import { addLinkToField } from './link-field';
 import { buildAssumptionContent, buildBetContent, buildMilestoneContent } from './content';
+import { compactDuration, parseDuration } from './duration';
 import { parseIds, type ParsedIds } from './ids';
 import {
   getFilesInFolders,
@@ -132,6 +133,10 @@ export function planBet<F extends FileRef>(vault: VaultLike<F>, data: BetFormDat
 
   const betTitle = sanitizeTitle(data.title);
   if (!betTitle) return { error: 'The bet title is empty after removing illegal filename characters. Nothing was created.' };
+  const estimate = data.estimate?.trim() ?? '';
+  if (estimate && parseDuration(estimate) === null) {
+    return { error: 'The estimate "' + estimate + '" is not a duration (a number then d, w, m or y, such as 6w). Nothing was created.' };
+  }
 
   const betId = bets.max + 1;
   if (bets.used.has(betId)) return { error: 'Computed bet id B-' + betId + ' already exists. Nothing was created.' };
@@ -198,6 +203,7 @@ export function planBet<F extends FileRef>(vault: VaultLike<F>, data: BetFormDat
       y: data.y,
       z: data.z,
       deadline: data.deadline,
+      ...(estimate ? { estimate: compactDuration(estimate) } : {}),
       servesBasenames: links(serves),
       ultimatelyServesBasenames: links(ultimatelyServes),
       requiresBasenames: links(requires),

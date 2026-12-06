@@ -1355,6 +1355,7 @@ function Flow({
               request={create.request}
               anchor={create.anchor === null ? undefined : graph.nodes.find((n) => n.key === create.anchor)}
               perform={perform}
+              today={today ?? localToday()}
               // A promoted card becomes the note it made: its links and its place go to the note.
               onCreated={(outcome) => {
                 const card = create.request.promote;
@@ -1426,6 +1427,7 @@ function Flow({
             request={create.request}
             anchor={create.anchor === null ? undefined : graph.nodes.find((n) => n.key === create.anchor)}
             perform={perform}
+            today={today ?? localToday()}
             onCreated={(outcome) => {
               const card = create.request.promote;
               if (card && outcome.created) mapOp({ op: 'promote-card', card, note: outcome.created.id });

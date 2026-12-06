@@ -1,7 +1,9 @@
 import { App, FuzzySuggestModal, Modal, Notice, Setting, TFile, type TextComponent } from 'obsidian';
 import { ASSUMPTION_HOLDER_FOLDERS, pickFolders } from '../core/actions';
 import { ASSUMPTIONS_FOLDER } from '../core/constants';
+import { estimateFromDeadline, parseDuration } from '../core/duration';
 import { getFilesInFolders, type AssumptionFormData, type AssumptionRow, type BetFormData, type MilestoneFormData } from '../core/plan';
+import { today } from './today';
 
 export class FilePickerModal extends FuzzySuggestModal<TFile> {
   files: TFile[];
@@ -78,6 +80,9 @@ export class BetModal extends Modal {
   y = '';
   z = '';
   deadline = '';
+  /** Follows the deadline (deadline − today) until typed in (timeline T3). */
+  estimate = '';
+  estimateTouched = false;
   servesFiles: TFile[] = [];
   ultimatelyServesFiles: TFile[] = [];
   requiresFiles: TFile[] = [];
@@ -128,11 +133,29 @@ export class BetModal extends Modal {
       .setName('Z — within timeframe')
       .addText((t) => t.onChange((v) => (this.z = v)));
 
+    let estimateText: TextComponent | undefined;
     new Setting(contentEl)
       .setName('Deadline (optional)')
       .addText((t) => {
         t.inputEl.type = 'date';
-        t.onChange((v) => (this.deadline = v));
+        t.onChange((v) => {
+          this.deadline = v;
+          if (!this.estimateTouched && estimateText) {
+            this.estimate = estimateFromDeadline(v, today());
+            estimateText.setValue(this.estimate);
+          }
+        });
+      });
+
+    new Setting(contentEl)
+      .setName('Estimate (optional)')
+      .setDesc('How long it should take: 6w, 10d, 3m. Prefilled from the deadline.')
+      .addText((t) => {
+        estimateText = t;
+        t.setPlaceholder('6w').setValue(this.estimate).onChange((v) => {
+          this.estimate = v;
+          this.estimateTouched = v.length > 0;
+        });
       });
 
     addFilePicker(this.app, contentEl, 'Serves', this.servesFiles, pickFolders('serves', 'bet'), '+ Add link');
@@ -248,12 +271,18 @@ export class BetModal extends Modal {
       }
     }
 
+    if (this.estimate.trim() && parseDuration(this.estimate) === null) {
+      new Notice('The estimate needs a number and d, w, m or y, such as 6w.');
+      return;
+    }
+
     const data: BetFormData<TFile> = {
       title: this.title.trim(),
       x: this.x.trim(),
       y: this.y.trim(),
       z: this.z.trim(),
       deadline: this.deadline,
+      ...(this.estimate.trim() ? { estimate: this.estimate.trim() } : {}),
       servesFiles: this.servesFiles.slice(),
       ultimatelyServesFiles: this.ultimatelyServesFiles.slice(),
       requiresFiles: this.requiresFiles.slice(),

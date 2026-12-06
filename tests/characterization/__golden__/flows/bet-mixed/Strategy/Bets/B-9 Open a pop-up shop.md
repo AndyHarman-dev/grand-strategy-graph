@@ -3,6 +3,7 @@ id: B-9
 type: bet
 status: active
 started: 2026-10-01
+estimate: 26w
 deadline: 2027-04-01
 expected-result: "a pop-up shop that breaks even"
 serves:

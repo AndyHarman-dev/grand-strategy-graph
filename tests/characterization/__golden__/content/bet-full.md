@@ -3,6 +3,7 @@ id: B-9
 type: bet
 status: active
 started: 2026-10-01
+estimate: 43w
 deadline: 2027-08-01
 expected-result: "20000 EUR saved :  "
 serves:

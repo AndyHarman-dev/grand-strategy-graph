@@ -21,6 +21,20 @@ export function parseDuration(value: unknown): number | null {
   return n * UNIT_DAYS[match[2].toLowerCase() as keyof typeof UNIT_DAYS];
 }
 
+/** A valid duration as written, tidied: `' 6 W '` → `'6w'`. */
+export function compactDuration(value: string): string {
+  return value.replace(/\s+/g, '').toLowerCase();
+}
+
+/**
+ * The estimate a form prefills from a deadline: `deadline − today` as a duration, or empty when there is no deadline
+ * or it isn't after today (timeline T3).
+ */
+export function estimateFromDeadline(deadline: string, today: string): string {
+  const [end, start] = [toDay(deadline), toDay(today)];
+  return end !== null && start !== null && end > start ? formatDuration(end - start) : '';
+}
+
 /** 42 → `'6w'`, 10 → `'10d'`: weeks when whole, else days. Negative durations keep their sign (`-1w`). */
 export function formatDuration(days: number): string {
   const sign = days < 0 ? '-' : '';
