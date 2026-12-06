@@ -563,7 +563,7 @@ function render() {
   }
   const conflictIds = new Set(lastConflicts.map((c) => c.b));
   // ghosts
-  if (drag) for (const id of drag.moved) {
+  if (drag && drag.moved) for (const id of drag.moved) {
     const o = drag.orig[id]; if (!o || o.type === 'milestone') continue;
     el('rect', { x: xOf(o.start), y: yOf(o) - 0, width: o.est * ppd, height: BAR_H, class: 'ghost' }, g);
   }
