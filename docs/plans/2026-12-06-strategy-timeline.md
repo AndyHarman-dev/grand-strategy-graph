@@ -42,18 +42,18 @@ statistics panel shows how well deadlines and estimates hold up. It works on the
 | T1 | **Fixed points sit at their route.** On the timeline, a fixed point is a chip in the header of its route's band, not a node in a horizon column. D20 (one column for fixed points) still governs the graph layout. |
 | T2 | **Milestones sit at their route too.** A milestone is a ◆ marker in its route band's header at its date, with a guide line down through the band. Bars it requires end on the line, and bars that start from it begin at it. It takes no row. (User liked the phone mockup, 2026-12-06.) |
 | T3 | **Parallel bets are normal.** Bets with no link between them may overlap; they get separate rows in their band. Every `requires`, `next` and bet → milestone `serves` link is **finish → start**. Start → start links and overlap with a lag are out of scope (see Open items). |
+| T4 | **A Graph \| Timeline toggle, not a replacement** (Q2). The graph view's tab gets a switch. The timeline never writes `positions`, so the graph's layout survives untouched. Which one is showing is remembered per device in the view's state, not in `.gsmap`. (User, 2026-12-06.) |
+| T5 | **Shift the whole chain, both ways** (Q1). Moving a bet by Δ moves every unfinished note downstream of it by Δ, also when Δ is negative. "Push on overlap" is not built. Finished bets (won, killed) never move. (User, 2026-12-06.) |
+| T6 | **The deadline stays put when a bet is rescheduled** (Q5), directly or by the cascade. Only `started` moves (and `estimate` when the end handle is dragged), so the planned end moves and the deadline doesn't. A bet whose planned end passes its deadline shows red hatching and gets the smell `planned-past-deadline`. The deadline changes only when it is set on purpose, in the inspector's date field (which is how an extension sets its new deadline today). (User, 2026-12-06; replaces the mockups, which move the deadline too.) |
+| T7 | **Bands are derived routes, not frames.** A band per fixed point, in id order (as D21), holding every bet and milestone whose `serves` chain reaches it. A note on two routes shows once, in the route of the lowest fixed-point id. Notes that reach no fixed point go in a last **"No route"** band (they are also the `orphan-bet` smell). Frames and free cards are not drawn on the timeline. (User, 2026-12-06.) |
 
 ### Decisions taken in this plan (open to the user's veto)
 
-These answer the moodboard's Q1–Q6 and the phone page's open questions, and fix choices the mockups left open.
+These answer the rest of the moodboard's Q1–Q6 and the phone page's open questions, and fix choices the mockups left open.
 Each is the mockup's default unless the reason says otherwise.
 
 | # | Decision | Why |
 |---|---|---|
-| T4 | **A Graph \| Timeline toggle, not a replacement** (Q2). The graph view's tab gets a switch. The timeline never writes `positions`, so the graph's layout survives untouched. Which one is showing is remembered per device in the view's state, not in `.gsmap`. | The graph is live in the real vault, and the review walk, cards and frames all live there. A toggle ships the timeline without risking any of that, and keeps both: the graph for structure, the timeline for time. |
-| T5 | **Shift the whole chain, both ways** (Q1). Moving a bet by Δ moves every unfinished note downstream of it by Δ, also when Δ is negative. "Push on overlap" is not built. Finished bets (won, killed) never move. | The user described it as "all the rest move further". A single rule is easy to predict. |
-| T6 | **The deadline moves with the start, and the move is logged** (Q5). Both values are set, and a log line keeps the old values, so the stats still see the first commitment. | The deadline staying put would turn every cascade into a fake miss. |
-| T7 | **Bands are derived routes, not frames.** A band per fixed point, in id order (as D21), holding every bet and milestone whose `serves` chain reaches it. A note on two routes shows once, in the route of the lowest fixed-point id. Notes that reach no fixed point go in a last **"No route"** band (they are also the `orphan-bet` smell). Frames and free cards are not drawn on the timeline. | D16 says a route *is* the chain to a fixed point, so the band needs no stored state. Frames are hand-drawn shapes on the graph and have no meaning in time. |
 | T8 | **Rows are packed automatically, and nothing is stored** (supersedes moodboard "positions keep y"). Within a band, bars pack greedily by start; a `next` sequel takes its predecessor's row when free. The vertical order can't be dragged in this plan. | Storing a row per note means a new `.gsmap` section and its write path for little gain at about 25 bets. It can be added later without breaking anything. |
 | T9 | **Undated bets draw as a dashed "unscheduled" bar** right after their prerequisites end (or at today when they have none), 4 weeks long, and can't be dragged until they get a `started` (Q3). An active bet without `started` is a smell. | It keeps the bar next to the work it follows, where a separate tray would hide it. |
 | T10 | **The current position becomes the today line** (Q4). Its node isn't drawn on the timeline; it stays on the graph. | A dated line already says "now". |
@@ -77,15 +77,16 @@ target: 2027-03-01  # only for a milestone that requires nothing; otherwise its 
 Log lines the plugin writes, and the stats read (the exact text is pinned by tests):
 
 ```
-- 2026-12-06: Rescheduled +3w (moved): started 2026-06-01 → 2026-06-22, deadline 2027-01-15 → 2027-02-05.
-- 2026-12-06: Rescheduled +3w (cascade from [[B-3 Sell pottery at weekend markets]]): started 2027-01-18 → 2027-02-08, deadline 2027-07-01 → 2027-07-22.
+- 2026-12-06: Rescheduled +3w (moved): started 2026-06-01 → 2026-06-22.
+- 2026-12-06: Rescheduled +3w (cascade from [[B-3 Sell pottery at weekend markets]]): started 2027-01-18 → 2027-02-08.
 - 2026-12-06: Estimate 28w → 30w.
 - 2026-12-06: Moved alone −1w: started 2026-06-22 → 2026-06-15.
 - 2026-12-06: Reschedule undone.
 ```
 
-Each line carries the old values, so the first commitment is the "from" side of the first such line, or the
-current values when there is none. Notes written before this plan need no `created` line.
+Each line carries the old values, so the first plan is the "from" side of the first such line, or the current
+values when there is none. The deadline is never in these lines (T6): it is the commitment, and a miss is simply
+the actual end past it. Notes written before this plan need no `created` line.
 
 ---
 
@@ -109,7 +110,8 @@ current values when there is none. Notes written before this plan need no `creat
     - bands (T7), and rows per band (T8);
     - markers: assumptions (T11), milestones and fixed points (T1, T2);
     - finish → start links (T3), each flagged when the later note starts before the earlier one ends.
-  - `smells.ts`: `starts-before-prerequisite` (the flagged links) and `active-without-start` (T9). `overdue-bet`
+  - `smells.ts`: `starts-before-prerequisite` (the flagged links), `active-without-start` (T9) and
+    `planned-past-deadline` (an unfinished bet whose planned end is after its deadline, T6). `overdue-bet`
     already exists.
 - **Tests.** In-memory v2 fixtures in `tests/timeline/`: overlap and packing, a sequel keeping its row, a note on
   two routes, the "No route" band, an undated bet, a milestone with and without `target`, each T15 fallback, bad
@@ -126,8 +128,8 @@ current values when there is none. Notes written before this plan need no `creat
     written), and the `starts-before-prerequisite` smells the move would add. The UI uses it for the live preview,
     and the planner for the writes, so the two can't disagree.
   - New intents in `edits.ts`:
-    - `reschedule { key, deltaStart, deltaEstimate, alone }`: for each moved note, `set-field started`, `deadline`
-      (T6), `estimate` when it changed, and one `append-log` line. One plan, one notice ("B-3 rescheduled +3w ·
+    - `reschedule { key, deltaStart, deltaEstimate, alone }`: for each moved note, `set-field started`, `estimate`
+      when it changed (never `deadline`, T6), and one `append-log` line. One plan, one notice ("B-3 rescheduled +3w ·
       3 notes"). Refused for locked or unscheduled bets with a message.
     - `restore-schedule { values }` for undo (T13): writes the given previous values back and logs "Reschedule undone.".
   - `set-status` and `kill-activate-next`: becoming won or killed also sets `ended: <today>`; leaving won or killed
@@ -273,6 +275,8 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
 - **2026-12-06**:
   - **Context:** plan the timeline from the moodboard and the phone mockup (`docs/design/timeline/`).
   - **Decisions:** T1–T3 from the user; T4–T15 proposed in this plan, open to veto.
+    - Clarifying questions: the user confirmed T4, T5 and T7 and changed T6 (the deadline stays put instead of moving
+      with the start). All four moved to Decisions locked.
   - **Verification:** none yet (plan only).
 
 ## Decisions Log
