@@ -14,6 +14,8 @@ export interface NoteMenuContext {
   ask: (request: QuickCreateKind, anchor: string) => void;
   /** Open the Reschedule… dialog on a bet (T4). Absent: not offered. */
   reschedule?: (key: string) => void;
+  /** The phone's "Move alone…": the reschedule sheet with Move alone chosen (T5). Absent: not offered. */
+  moveAlone?: (key: string) => void;
   /** The phone's actions sheet: no split, and killing asks first. */
   phone?: boolean;
 }
@@ -22,7 +24,7 @@ export interface NoteMenuContext {
  * A note's menu: the graph's and the timeline's right-click menu, and the phone's actions sheet. On a phone the note
  * opens in the graph's place only (no split), and killing a bet asks first (`confirm`).
  */
-export function noteMenuItems(n: GraphNode, { graph, perform, onOpenNote, ask, reschedule, phone = false }: NoteMenuContext): MenuItem[] {
+export function noteMenuItems(n: GraphNode, { graph, perform, onOpenNote, ask, reschedule, moveAlone, phone = false }: NoteMenuContext): MenuItem[] {
   const items: MenuItem[] = [];
   const asking = (request: QuickCreateKind) => () => ask(request, n.key);
   if (perform) {
@@ -35,6 +37,7 @@ export function noteMenuItems(n: GraphNode, { graph, perform, onOpenNote, ask, r
           ? 'No start date yet: set Started in the inspector'
           : undefined;
       items.push({ label: 'Reschedule…', disabled: why, run: () => reschedule(n.key) });
+      if (moveAlone) items.push({ label: 'Move alone…', disabled: why, run: () => moveAlone(n.key) });
     }
     if (n.type === 'bet') {
       items.push({

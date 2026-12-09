@@ -16,6 +16,10 @@ export interface RescheduleProps {
   onClose: () => void;
   /** Schedule log entries by bet key, when the host has read them (the timeline): ends and earlier deadlines. */
   logs?: ReadonlyMap<string, readonly ScheduleEntry[]>;
+  /** `sheet`: the phone's reschedule sheet, whose own header names the bet (T5). */
+  variant?: 'dialog' | 'sheet';
+  /** Start with Move alone chosen (the phone's "Move alone…"). */
+  initialAlone?: boolean;
   /** The timeline as it would be, while the dialog is open (null when nothing moves): the timeline draws it. */
   onPreview?: (preview: Timeline | null) => void;
 }
@@ -27,12 +31,12 @@ const STEPS = [-7, -1, 1, 7];
  * date, with or without what follows it, and see what moves, the smells it would add and what gets written before
  * applying. The same `cascade` the drag uses, so the dialog, the preview and the writes agree.
  */
-export function RescheduleDialog({ graph, bet, today, perform, onClose, logs, onPreview }: RescheduleProps) {
+export function RescheduleDialog({ graph, bet, today, perform, onClose, logs, onPreview, variant = 'dialog', initialAlone = false }: RescheduleProps) {
   const timeline = useMemo(() => buildTimeline(graph, { today, logs }), [graph, today, logs]);
   const bar = timeline.bets.get(bet);
   const [deltaStart, setDeltaStart] = useState(0);
   const [deltaEstimate, setDeltaEstimate] = useState(0);
-  const [alone, setAlone] = useState(false);
+  const [alone, setAlone] = useState(initialAlone);
   const [estimateText, setEstimateText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +64,7 @@ export function RescheduleDialog({ graph, bet, today, perform, onClose, logs, on
   const newEstimate = formatDuration(bar.estimate + deltaEstimate);
   return (
     <form
-      className="gs-reschedule nowheel nopan nodrag"
+      className={`gs-reschedule nowheel nopan nodrag${variant === 'sheet' ? ' gs-reschedule--sheet' : ''}`}
       aria-label={`Reschedule ${idOf(bet)}`}
       onSubmit={(event) => {
         event.preventDefault();
@@ -68,7 +72,7 @@ export function RescheduleDialog({ graph, bet, today, perform, onClose, logs, on
       }}
       onKeyDown={(event) => event.key === 'Escape' && onClose()}
     >
-      <h3>Reschedule {idOf(bet)}</h3>
+      {variant === 'dialog' && <h3>Reschedule {idOf(bet)}</h3>}
       <div className="gs-reschedule-row" role="group" aria-label="Start">
         <span className="gs-reschedule-label">Start</span>
         {STEPS.map((step) => (

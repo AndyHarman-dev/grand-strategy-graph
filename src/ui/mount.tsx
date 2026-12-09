@@ -68,8 +68,9 @@ export function mountGraph(el: HTMLElement, host: GraphHost, options: MountOptio
   const droppedNotes = host.droppedNotes?.bind(host);
   let last: { state: GraphState; reveal: { key: string; nonce: number } | null } | null = null;
   let requested: { view: StrategyViewKind; nonce: number } | null = null;
-  // The switch exists where the host remembers it; the phone gets it with its own toolbar (T5).
-  const switchable = host.view !== undefined && host.phone !== true;
+  // The switch exists where the host remembers it: buttons in the toolbar on a desktop, an item under ⋯ on a phone (T5).
+  const switchable = host.view !== undefined;
+  const phone = host.phone === true;
   const initialView: StrategyViewKind = switchable ? host.view!() : 'graph';
   const onView = (view: StrategyViewKind) => host.setView?.(view);
   const draw = () => {
@@ -87,7 +88,8 @@ export function mountGraph(el: HTMLElement, host: GraphHost, options: MountOptio
           requested={requested}
           switchable={switchable}
           onView={onView}
-          graph={(toggle) => (
+          phone={phone}
+          graph={(toggle, switchTo) => (
             <StrategyGraph
               graph={graph}
               positions={state.map?.positions ?? EMPTY}
@@ -109,11 +111,12 @@ export function mountGraph(el: HTMLElement, host: GraphHost, options: MountOptio
               reveal={reveal}
               notices={state.notices}
               autoLayout={options.autoLayout}
-              phone={host.phone === true}
+              phone={phone}
               viewToggle={toggle}
+              onShowTimeline={switchTo ? () => switchTo('timeline') : undefined}
             />
           )}
-          timeline={(toggle) => (
+          timeline={(toggle, switchTo) => (
             <StrategyTimeline
               graph={graph}
               today={host.today?.()}
@@ -124,6 +127,8 @@ export function mountGraph(el: HTMLElement, host: GraphHost, options: MountOptio
               renderNote={renderNote}
               reveal={reveal}
               viewToggle={toggle}
+              phone={phone}
+              onShowGraph={switchTo ? () => switchTo('graph') : undefined}
             />
           )}
         />
@@ -150,6 +155,7 @@ function StrategyView({
   initial,
   requested,
   switchable,
+  phone,
   onView,
   graph,
   timeline,
@@ -157,9 +163,11 @@ function StrategyView({
   initial: StrategyViewKind;
   requested: { view: StrategyViewKind; nonce: number } | null;
   switchable: boolean;
+  phone: boolean;
   onView: (view: StrategyViewKind) => void;
-  graph: (toggle: ReactNode) => ReactNode;
-  timeline: (toggle: ReactNode) => ReactNode;
+  /** The view, given the toolbar's switch (desktop) and a way to switch (null when the host can't remember the choice). */
+  graph: (toggle: ReactNode, switchTo: ((view: StrategyViewKind) => void) | null) => ReactNode;
+  timeline: (toggle: ReactNode, switchTo: ((view: StrategyViewKind) => void) | null) => ReactNode;
 }) {
   const [view, setView] = useState<StrategyViewKind>(initial);
   const [seen, setSeen] = useState<number | null>(null);
@@ -172,8 +180,9 @@ function StrategyView({
     setView(next);
     onView(next);
   };
-  const toggle = switchable ? <ViewToggle view={view} onChange={choose} /> : null;
-  return <>{view === 'timeline' && switchable ? timeline(toggle) : graph(toggle)}</>;
+  const toggle = switchable && !phone ? <ViewToggle view={view} onChange={choose} /> : null;
+  const switchTo = switchable ? choose : null;
+  return <>{view === 'timeline' && switchable ? timeline(toggle, switchTo) : graph(toggle, switchTo)}</>;
 }
 
 /** Graph | Timeline (T4). */

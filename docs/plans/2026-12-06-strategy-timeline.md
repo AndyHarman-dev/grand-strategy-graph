@@ -286,6 +286,28 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
   - nothing of ours under the stand-in navbar.
 - **Unverified (user, needs a phone):** pinch and pan feel, and that Obsidian's edge swipes still work over the
   timeline.
+- **Done (2026-12-09)**, with these deviations:
+  - The switch on a phone is under ⋯ in both views ("Show timeline" in the graph's sheet, "Show graph" in the
+    timeline's), remembered like the desktop toggle. `mount.tsx` hands each view a `switchTo` beside the toolbar toggle.
+  - **Edit schedule's Done is on its docked bar only**, not also in the toolbar: a seventh button doesn't fit a 390 px
+    row. The toolbar is icons except Smells (Today, Zoom, Smells, Statistics, Walk, ⋯). Zoom opens a sheet of the
+    presets plus "Everything".
+  - Gestures are the timeline's own (one pointer handler for mouse and touch, `StrategyTimeline.tsx`): one finger
+    pans, a second makes a pinch that changes only the zoom (rows and vertical scroll stay), a tap selects (the peek
+    card), a second tap on the same note within 350 ms opens the details sheet, a 500 ms press opens the actions sheet,
+    and the browser's click after a long-press or double-tap is swallowed. Milestones, chips and assumption markers
+    are now selected by the same handler (on the desktop too), not by their own click handlers.
+  - The actions sheet is the shared note menu, which gained **Move alone…** (the reschedule sheet with Move alone
+    chosen). The reschedule sheet is the desktop dialog (`variant="sheet"`), at most 62% of the height in portrait
+    with a lighter scrim; opening it pans the bar into the free part above it, where the preview's ghost shows.
+  - `panIntoFree` is a simpler rule here than the graph's measured one: the top 40% of the canvas in portrait, left
+    of the 300 px card in landscape.
+  - The end grip is 28 px on a phone (at most half the bar), and every movable bar shows it in Edit schedule.
+  - e2e: a `timeline (T5)` block in `tests/e2e/phone.spec.ts` (7 tests, portrait and landscape). A fast CDP swipe is
+    a fling to Chrome, and a tap during a fling sends no click (as on a device), so the tests wait a second after each
+    swipe before the next tap.
+  - Not done: no `@visual` baseline for the phone timeline (the phone's existing portrait baseline was never committed
+    either).
 
 ## Phase T6 — Statistics
 

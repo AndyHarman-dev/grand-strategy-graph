@@ -128,6 +128,8 @@ export interface StrategyGraphProps {
   phone?: boolean;
   /** The Graph | Timeline switch (T4), drawn first in the toolbar. */
   viewToggle?: ReactNode;
+  /** Phone: ⋯ offers "Show timeline" (T5). */
+  onShowTimeline?: () => void;
 }
 
 const nodeTypes = { [NODE_TYPE]: StrategyNode, [CARD_TYPE]: CardNode, [FRAME_TYPE]: FrameNode, [JUNCTION_TYPE]: JunctionNode };
@@ -253,6 +255,7 @@ function Flow({
   box,
   frame,
   viewToggle,
+  onShowTimeline,
 }: StrategyGraphProps & { placed: Record<string, GsPosition>; complete: boolean; box: RefObject<HTMLDivElement | null>; frame: PhoneFrame }) {
   const flow = useReactFlow<GraphFlowNode>();
   const store = useStoreApi<GraphFlowNode>();
@@ -1170,6 +1173,7 @@ function Flow({
       items: [
         ...(notices?.length ? [{ label: `${notices.length} ${notices.length === 1 ? 'issue' : 'issues'} on the graph…`, run: () => showSheet({ kind: 'issues' }) }] : []),
         { label: showUltimate ? 'Hide ultimately-serves links' : 'Show ultimately-serves links', run: () => setShowUltimate(!showUltimate) },
+        ...(onShowTimeline ? [{ label: 'Show timeline', run: onShowTimeline }] : []),
         ...(canEditMap ? [{ label: 'Add card', run: addCard }] : []),
         ...(editable ? [{ label: editLayout ? 'Stop editing layout' : 'Edit layout', run: () => setEditLayout(!editLayout) }] : []),
         ...(onResetPositions

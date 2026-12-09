@@ -91,7 +91,7 @@ test('draws routes as bands, flags a prerequisite overlap, and lists the timelin
   // Read from B-3's log (extended): the deadline before the extension, dashed.
   await expect(bar(page, 'B-3').locator('.gs-tl-previous-deadline')).toHaveCount(1);
   await page.getByRole('button', { name: /smells/ }).click();
-  for (const text of ['B-4', 'B-6', 'B-9']) await expect(page.locator('.gs-smells')).toContainText(text);
+  for (const text of ['B-4', 'B-6', 'B-9']) await expect(page.getByRole('region', { name: 'Smells' })).toContainText(text);
 });
 
 test('dragging a bar moves its chain, the preview is what gets written, and Undo puts it back', async ({ page }) => {

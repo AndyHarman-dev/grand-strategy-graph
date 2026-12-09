@@ -16,17 +16,19 @@ import type { Intent } from '../core/edits';
 import type { EditOutcome } from '../core/perform';
 import { reviewWalk, type WalkStep } from '../core/review-walk';
 import type { ScheduleEntry } from '../core/schedule-log';
-import { computeStats, readScheduleLogs } from '../core/stats';
+import { computeStats, readScheduleLogs, type Stats } from '../core/stats';
 import type { Graph, GraphNode } from '../core/schema';
 import { findSmells, type Smell } from '../core/smells';
 import { buildTimeline, type Timeline, type TimelineBet } from '../core/timeline';
 import { PopupMenu, QuickCreate, Toast, type MenuItem, type QuickCreateKind } from './GraphMenus';
 import { Inspector } from './Inspector';
-import { localToday, titleOf } from './model';
+import { localToday, notePeek, titleOf } from './model';
 import { noteMenuItems } from './note-menu';
 import { RescheduleDialog } from './Reschedule';
-import { StatsPanel } from './Stats';
-import { ReviewWalk, SmellsPanel } from './ReviewPanels';
+import { ActionSheet, DockCard, Icon, LONG_PRESS_MS, PeekCard, Sheet, usePhoneFrame, type PhoneFrame } from './Phone';
+import { StatsBody, StatsPanel } from './Stats';
+import { EditScheduleBar, TimelineToolbar } from './TimelinePhone';
+import { ReviewWalk, SmellsList, SmellsPanel } from './ReviewPanels';
 import {
   BAND_HEAD_H,
   BAND_PAD,
@@ -64,7 +66,20 @@ export interface StrategyTimelineProps {
   reveal?: { key: string; nonce: number } | null;
   /** The Graph | Timeline switch, drawn first in the toolbar. */
   viewToggle?: ReactNode;
+  /** The phone layout (T5, D22): its toolbar, touch gestures, sheets and docked cards. */
+  phone?: boolean;
+  /** Phone: ⋯ offers "Show graph". */
+  onShowGraph?: () => void;
 }
+
+/** A phone sheet (T5). Only one is open at a time. */
+type TimelineSheet =
+  | { kind: 'details'; key: string }
+  | { kind: 'actions'; title: string; items: MenuItem[] }
+  | { kind: 'confirm'; question: string; label: string; run: () => void }
+  | { kind: 'smells' }
+  | { kind: 'stats' }
+  | { kind: 'reschedule'; key: string; alone: boolean };
 
 /** A drag under way: the bar, what part of it, and how far it has moved (snapped days). */
 interface Drag {
@@ -76,6 +91,13 @@ interface Drag {
 }
 
 const DRAG_THRESHOLD = 3;
+/** A finger moves this far before a touch is a pan (or a drag), not a tap or a long-press. */
+const TOUCH_SLOP = 8;
+const DOUBLE_TAP_MS = 350;
+/** How long after a touch gesture the browser's own click is swallowed (it would land on the sheet's scrim). */
+const GHOST_CLICK_MS = 800;
+/** The end grip on a phone: a 28 px target (T5). */
+const PHONE_END_HANDLE_PX = 28;
 const idOf = (n: GraphNode) => n.id ?? n.basename;
 const textWidth = (text: string) => text.length * 6.6;
 
@@ -89,7 +111,19 @@ const textWidth = (text: string) => text.length * 6.6;
  * reschedules it with what follows it (Ctrl/⌘ while dragging: alone); its last pixels change the estimate. A click
  * selects (the inspector), a double-click opens the note, a right-click the note's menu.
  */
-export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, onHoverNote, readNote, renderNote, reveal, viewToggle }: StrategyTimelineProps) {
+export function StrategyTimeline({
+  graph,
+  today: todayProp,
+  onEdit,
+  onOpenNote,
+  onHoverNote,
+  readNote,
+  renderNote,
+  reveal,
+  viewToggle,
+  phone = false,
+  onShowGraph,
+}: StrategyTimelineProps) {
   const today = todayProp ?? localToday();
   // Finished and extended bets' logs say when they ended and what the deadline was before (T15): read them
   // from the notes, and draw with the fallbacks until they are in.
@@ -129,6 +163,8 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
   const undo = outcome?.ok && outcome.undo && perform ? { label: 'Undo', run: () => void perform({ kind: 'restore-schedule', values: outcome.undo! }) } : null;
 
   // ---- the view
+  const root = useRef<HTMLDivElement>(null);
+  const frame = usePhoneFrame(root, phone);
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<TimelineView | null>(null);
   const rows = useMemo(() => layoutRows(timeline, (key) => titleOf(nodeOf(key)!)), [timeline, nodeOf]);
@@ -147,7 +183,12 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
     // The first fit is from the first timeline; later ones keep the user's view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const clampScroll = useCallback((v: TimelineView) => ({ ...v, scrollY: Math.min(Math.max(0, v.scrollY), Math.max(0, rows.height - (v.height - RULER_H) + 40)) }), [rows.height]);
+  // The last band can scroll up past the bottom edge: further on a phone, where the navbar and docked cards cover it.
+  const bottomRoom = phone ? 160 : 40;
+  const clampScroll = useCallback(
+    (v: TimelineView) => ({ ...v, scrollY: Math.min(Math.max(0, v.scrollY), Math.max(0, rows.height - (v.height - RULER_H) + bottomRoom)) }),
+    [rows.height, bottomRoom]
+  );
 
   // Scroll pans, Ctrl/⌘+scroll zooms time around the pointer. React's wheel listener is passive, so this one is the DOM's.
   useEffect(() => {
@@ -177,6 +218,9 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
   const [rescheduling, setRescheduling] = useState<string | null>(null);
   const [dialogPreview, setDialogPreview] = useState<Timeline | null>(null);
   const [walkKey, setWalkKey] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<TimelineSheet | null>(null);
+  const [editSchedule, setEditSchedule] = useState(false);
+  const [moveAlone, setMoveAlone] = useState(false);
   const select = useCallback((key: string | null) => {
     setSelected(key);
     setClosedKey(null);
@@ -197,20 +241,23 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
       setView((v) => {
         if (!v) return v;
         let next = v;
+        // On a phone the docked card or a sheet covers the bottom (portrait) or the right (landscape): keep the note in
+        // the free part (`panIntoFree`, as the graph does).
+        const free = phone ? freeArea(frame.orientation, v) : { right: v.width - 120, bottom: v.height - RULER_H - ROW_H * 2 };
         if (day !== null) {
           const x = xOf(day, v);
-          if (x < 40 || x > v.width - 120) next = panToDay(next, day);
+          if (x < 40 || x > free.right) next = panToDay(next, day);
         }
         if (y !== null) {
           const top = y - next.scrollY;
-          if (top < 0 || top > next.height - RULER_H - ROW_H * 2) next = clampScroll({ ...next, scrollY: y - 20 });
+          if (top < 0 || top > free.bottom) next = clampScroll({ ...next, scrollY: y - 20 });
         }
         return next;
       });
       select(key);
       return true;
     },
-    [nodeOf, timeline, rows, clampScroll, select]
+    [nodeOf, timeline, rows, clampScroll, select, phone, frame.orientation]
   );
   const lastReveal = useRef<number | null>(null);
   useEffect(() => {
@@ -233,11 +280,45 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
 
   // ---- dragging a bar (reschedule) and panning
   const [drag, setDrag] = useState<Drag | null>(null);
+  /**
+   * The gesture under way. A pan remembers the note it started on (a tap selects it); a bar gesture can drag; a pinch
+   * (two touches) zooms time only, around the fingers' midpoint.
+   */
   const gesture = useRef<
-    | { kind: 'pan'; x: number; y: number; from: TimelineView; moved: boolean }
+    | { kind: 'pan'; x: number; y: number; from: TimelineView; moved: boolean; key: string | null }
     | { kind: 'bar'; key: string; part: 'move' | 'end'; x: number; y: number; moved: boolean; draggable: boolean }
+    | { kind: 'pinch'; from: TimelineView; dist: number; midX: number }
     | null
   >(null);
+  /** The phone's openers (defined further down, used by the gestures). */
+  const openActionsRef = useRef<(key: string) => void>(() => {});
+  const openDetailsRef = useRef<(key: string) => void>(() => {});
+  /** The pointers down on the canvas, by id: two make a pinch. */
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const press = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The pointer whose long-press fired, until it is lifted. */
+  const held = useRef<number | null>(null);
+  const lastTap = useRef<{ key: string; at: number } | null>(null);
+  const swallowUntil = useRef(0);
+  const cancelPress = () => {
+    if (press.current) clearTimeout(press.current);
+    press.current = null;
+  };
+  useEffect(() => () => cancelPress(), []);
+  // The click the browser sends after a touch that made a gesture (a long-press, a double-tap) is swallowed wherever it
+  // lands: it would close the sheet the gesture just opened.
+  useEffect(() => {
+    const doc = root.current?.ownerDocument;
+    if (!phone || !doc) return;
+    const click = (event: MouseEvent) => {
+      if (Date.now() > swallowUntil.current) return;
+      swallowUntil.current = 0;
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    doc.addEventListener('click', click, true);
+    return () => doc.removeEventListener('click', click, true);
+  }, [phone]);
   const dragPreview = useMemo(() => {
     if (!drag || (drag.deltaStart === 0 && drag.deltaEstimate === 0)) return null;
     const result = cascade(graph, timeline, { key: drag.key, deltaStart: drag.deltaStart, deltaEstimate: drag.deltaEstimate, alone: drag.alone }, today);
@@ -270,51 +351,122 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0 || !view) return;
+      if (!view || (event.pointerType === 'mouse' && event.button !== 0)) return;
       const target = event.target as Element;
-      if (target.closest('.gs-tl-overlay, .gs-toast')) return;
-      setMenu(null);
-      (event.currentTarget as HTMLElement).focus({ preventScroll: true });
-      const barEl = target.closest<SVGGElement>('[data-bar]');
-      if (barEl) {
-        const key = barEl.dataset.bar!;
-        const bar = timeline.bets.get(key);
-        const draggable = !!perform && !!bar && !bar.locked && !bar.unscheduled;
-        gesture.current = { kind: 'bar', key, part: target.closest('[data-part=end]') ? 'end' : 'move', x: event.clientX, y: event.clientY, moved: false, draggable };
-      } else {
-        gesture.current = { kind: 'pan', x: event.clientX, y: event.clientY, from: view, moved: false };
-      }
+      if (target.closest('.gs-tl-overlay, .gs-toast, .gs-dock, .gs-phone-toolbar')) return;
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       event.currentTarget.setPointerCapture(event.pointerId);
+      cancelPress();
+      if (pointers.current.size >= 2) {
+        // A second finger: a pinch, whatever the first one was doing.
+        setDrag(null);
+        const [a, b] = [...pointers.current.values()];
+        const left = event.currentTarget.getBoundingClientRect().left;
+        gesture.current = { kind: 'pinch', from: view, dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), midX: (a.x + b.x) / 2 - left };
+        return;
+      }
+      setMenu(null);
+      if (!phone) (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+      const key = noteKeyAt(target);
+      const bar = target.closest('[data-bar]') && key ? timeline.bets.get(key) : undefined;
+      // On a phone one finger pans: a bar drags only with Edit schedule on.
+      const draggable = !!perform && !!bar && !bar.locked && !bar.unscheduled && (!phone || editSchedule);
+      if (bar && (draggable || !phone)) {
+        gesture.current = { kind: 'bar', key: bar.key, part: target.closest('[data-part=end]') ? 'end' : 'move', x: event.clientX, y: event.clientY, moved: false, draggable };
+      } else {
+        gesture.current = { kind: 'pan', x: event.clientX, y: event.clientY, from: view, moved: false, key };
+      }
+      if (phone && key) {
+        const pointer = event.pointerId;
+        press.current = setTimeout(() => {
+          press.current = null;
+          gesture.current = null;
+          setDrag(null);
+          lastTap.current = null;
+          held.current = pointer;
+          // Until the finger is up, and a moment after; never for long, should no lift come.
+          swallowUntil.current = Date.now() + 10_000;
+          openActionsRef.current(key);
+        }, LONG_PRESS_MS);
+      }
     },
-    [view, timeline, perform]
+    [view, timeline, perform, phone, editSchedule]
   );
   const onPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!pointers.current.has(event.pointerId)) return;
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const g = gesture.current;
       if (!g || !view) return;
+      if (g.kind === 'pinch') {
+        const [a, b] = [...pointers.current.values()];
+        if (!b) return;
+        const left = event.currentTarget.getBoundingClientRect().left;
+        const mid = (a.x + b.x) / 2 - left;
+        // Time only: the zoom changes, the rows (and the vertical scroll) don't; the midpoint follows the fingers.
+        const zoomed = zoomAround(g.from, Math.hypot(a.x - b.x, a.y - b.y) / g.dist, g.midX);
+        setView({ ...zoomed, x0: zoomed.x0 - (mid - g.midX) / zoomed.pxPerDay, width: view.width, height: view.height });
+        return;
+      }
       const [dx, dy] = [event.clientX - g.x, event.clientY - g.y];
-      if (!g.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      if (!g.moved && Math.hypot(dx, dy) < (event.pointerType === 'mouse' ? DRAG_THRESHOLD : TOUCH_SLOP)) return;
       g.moved = true;
+      cancelPress();
       if (g.kind === 'pan') {
-        setView(clampScroll({ ...g.from, x0: g.from.x0 - dx / g.from.pxPerDay, scrollY: g.from.scrollY - dy }));
+        setView(clampScroll({ ...g.from, x0: g.from.x0 - dx / g.from.pxPerDay, scrollY: g.from.scrollY - dy, width: view.width, height: view.height }));
         return;
       }
       if (!g.draggable) return;
       const days = snap(dx / view.pxPerDay, snapUnit(view.pxPerDay));
       const bar = timeline.bets.get(g.key)!;
-      const alone = event.ctrlKey || event.metaKey;
+      const alone = phone ? moveAlone : event.ctrlKey || event.metaKey;
       setDrag(g.part === 'end' ? { key: g.key, part: 'end', deltaStart: 0, deltaEstimate: Math.max(days, 1 - bar.estimate), alone } : { key: g.key, part: 'move', deltaStart: days, deltaEstimate: 0, alone });
     },
-    [view, timeline, clampScroll]
+    [view, timeline, clampScroll, phone, moveAlone]
   );
+  /** A tap on a phone: select (the peek card), or open the details on a second tap of the same note. */
+  const tap = useCallback(
+    (key: string | null) => {
+      const now = Date.now();
+      const last = lastTap.current;
+      if (key && last && last.key === key && now - last.at < DOUBLE_TAP_MS) {
+        lastTap.current = null;
+        swallowUntil.current = now + GHOST_CLICK_MS;
+        openDetailsRef.current(key);
+        return;
+      }
+      lastTap.current = key ? { key, at: now } : null;
+      select(key);
+    },
+    [select]
+  );
+  const endPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(event.pointerId);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    cancelPress();
+    if (held.current === event.pointerId) {
+      // The long-press has opened its sheet: the lift ends it, and its click is still to come.
+      held.current = null;
+      swallowUntil.current = Date.now() + GHOST_CLICK_MS;
+      gesture.current = null;
+      return null;
+    }
+    const g = gesture.current;
+    // A pinch ends with the first finger up; the one left doesn't pan.
+    if (g?.kind === 'pinch' || pointers.current.size > 0) {
+      if (g?.kind === 'pinch') gesture.current = null;
+      return null;
+    }
+    gesture.current = null;
+    return g;
+  };
   const onPointerUp = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      const g = gesture.current;
-      gesture.current = null;
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+      const g = endPointer(event);
       if (!g) return;
       if (!g.moved) {
-        select(g.kind === 'bar' ? g.key : null);
+        if (phone) tap(g.key);
+        else select(g.key);
         return;
       }
       if (g.kind !== 'bar' || !drag) return;
@@ -323,8 +475,16 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
         void perform({ kind: 'reschedule', key: drag.key, deltaStart: drag.deltaStart, deltaEstimate: drag.deltaEstimate, alone: drag.alone });
       }
     },
-    [drag, perform, select]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drag, perform, select, phone, tap]
   );
+  /** The browser took the touch over (or the window lost it): nothing is applied. */
+  const onPointerCancel = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    endPointer(event);
+    gesture.current = null;
+    setDrag(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent) => {
       if ((event.target as HTMLElement).closest('input, textarea, select')) return;
@@ -341,6 +501,7 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
   const openMenu = useCallback(
     (event: ReactMouseEvent, key: string) => {
       event.preventDefault();
+      if (phone) return;
       const node = nodeOf(key);
       const rect = box.current?.getBoundingClientRect();
       if (!node || !rect) return;
@@ -357,14 +518,109 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
       });
       if (items.length) setMenu({ at: { x: event.clientX - rect.left, y: event.clientY - rect.top }, label: `Actions for ${idOf(node)}`, items });
     },
-    [nodeOf, graph, perform, onOpenNote, select]
+    [nodeOf, graph, perform, onOpenNote, select, phone]
   );
 
-  const inspected = walkKey === null && selected !== null && selected !== closedKey ? nodeOf(selected) ?? null : null;
+  // ---- the phone (T5): sheets, the peek card, Edit schedule
+  const closeSheet = useCallback(() => setSheet(null), []);
+  /** An item that asks first (`confirm`) opens the confirm sheet instead of running. */
+  const confirmFirst = (item: MenuItem): MenuItem => (item.confirm ? { ...item, run: () => setSheet({ kind: 'confirm', question: item.confirm!, label: item.label, run: item.run }) } : item);
+  const openDetails = useCallback(
+    (key: string) => {
+      if (!nodeOf(key)) return;
+      select(key);
+      setCreate(null);
+      setSheet({ kind: 'details', key });
+    },
+    [nodeOf, select]
+  );
+  openDetailsRef.current = openDetails;
+  /** The reschedule sheet, with the bar panned into the part above it, where its preview shows. */
+  const openReschedule = useCallback(
+    (key: string, alone: boolean) => {
+      setCreate(null);
+      focus(key);
+      setSheet({ kind: 'reschedule', key, alone });
+    },
+    [focus]
+  );
+  const openActions = useCallback(
+    (key: string) => {
+      const node = nodeOf(key);
+      if (!node) return;
+      select(key);
+      const items: MenuItem[] = [
+        { label: 'Show details', run: () => openDetails(key) },
+        ...noteMenuItems(node, {
+          graph,
+          perform,
+          onOpenNote,
+          ask: (request, anchor) => setCreate({ request, anchor }),
+          reschedule: (k) => openReschedule(k, false),
+          moveAlone: (k) => openReschedule(k, true),
+          phone: true,
+        }),
+      ];
+      setSheet({ kind: 'actions', title: `${idOf(node)} ${titleOf(node)}`, items: items.map(confirmFirst) });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nodeOf, select, openDetails, graph, perform, onOpenNote, openReschedule]
+  );
+  openActionsRef.current = openActions;
+  const openMore = () =>
+    setSheet({
+      kind: 'actions',
+      title: 'Timeline',
+      items: [
+        ...(perform ? [{ label: editSchedule ? 'Stop editing schedule' : 'Edit schedule', run: () => setEditSchedule(!editSchedule) }] : []),
+        ...(onShowGraph ? [{ label: 'Show graph', run: onShowGraph }] : []),
+      ],
+    });
+  const openZoom = () =>
+    setSheet({
+      kind: 'actions',
+      title: 'Zoom',
+      items: [
+        ...ZOOM_PRESETS.map((preset) => ({ label: preset.label, run: () => setView((v) => (v ? zoomTo(v, preset.pxPerDay) : v)) })),
+        { label: 'Everything', run: () => setView((v) => (v ? fitView(timeline, v.width, v.height) : v)) },
+      ],
+    });
+  const peekNode = phone && selected !== null && sheet === null && walkKey === null && !editSchedule && create === null ? nodeOf(selected) ?? null : null;
+  const peek = peekNode ? notePeek(peekNode, titleOf(peekNode), smellsByNode.get(peekNode.key) ?? [], barDates(timeline.bets.get(peekNode.key))) : null;
+  const openNoteFromSheet = (path: string) =>
+    onOpenNote
+      ? () => {
+          setSheet(null);
+          onOpenNote(path, false);
+        }
+      : undefined;
+
+  const inspected = !phone && walkKey === null && selected !== null && selected !== closedKey ? nodeOf(selected) ?? null : null;
 
   return (
-    <div className="gs-graph gs-timeline" tabIndex={-1} onKeyDown={onKeyDown}>
+    <div
+      ref={root}
+      className={`gs-graph gs-timeline${phone ? ' gs-graph--phone' : ''}${editSchedule ? ' is-editing-schedule' : ''}`}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
+      {phone ? (
+        <>
+          <div className="gs-inset-probe" aria-hidden="true" />
+          <TimelineToolbar
+            smells={smells.length}
+            walking={walkKey !== null}
+            onToday={() => setView((v) => (v ? panToDay(v, timeline.today) : v))}
+            onZoom={openZoom}
+            onSmells={() => setSheet({ kind: 'smells' })}
+            onStats={() => setSheet({ kind: 'stats' })}
+            onWalk={() => (walkKey === null ? startWalk() : setWalkKey(null))}
+            onMore={openMore}
+          />
+        </>
+      ) : (
       <div className="gs-tl-toolbar gs-toolbar">
+
         {viewToggle}
         <SmellsPanel graph={graph} smells={smells} onFocus={focus} />
         <StatsPanel stats={stats} />
@@ -387,6 +643,7 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
           Today
         </button>
       </div>
+      )}
       <div
         className={`gs-tl-canvas${drag ? ' is-dragging' : ''}`}
         ref={box}
@@ -394,7 +651,7 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onContextMenu={(event) => event.preventDefault()}
       >
         {view && (
@@ -416,7 +673,7 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
               </marker>
             </defs>
             <g transform={`translate(0, ${RULER_H - view.scrollY})`}>
-              <Bands timeline={shown} rows={rows} view={view} nodeOf={nodeOf} selected={selected} onSelect={select} onMenu={openMenu} />
+              <Bands timeline={shown} rows={rows} view={view} nodeOf={nodeOf} selected={selected} onMenu={openMenu} />
               <Links timeline={shown} rows={rows} view={view} />
               {[...moved].map((key) => {
                 const was = timeline.bets.get(key)!;
@@ -433,7 +690,8 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
                   today={timeline.today}
                   selected={selected === bar.key}
                   moved={moved.has(bar.key)}
-                  draggable={!!perform && !bar.locked && !bar.unscheduled}
+                  draggable={!!perform && !bar.locked && !bar.unscheduled && (!phone || editSchedule)}
+                  handlePx={phone ? PHONE_END_HANDLE_PX : END_HANDLE_PX}
                   flagged={shown.links.some((l) => l.to === bar.key && l.flagged)}
                   smells={smellsByNode.get(bar.key) ?? []}
                   onOpen={onOpenNote}
@@ -453,8 +711,6 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
                     className={`gs-tl-assumption gs-status--${a.status ?? 'none'}${selected === a.key ? ' is-selected' : ''}`}
                     data-assumption={a.key}
                     d={`M${x},${y - 7} L${x + 7},${y} L${x},${y + 7} L${x - 7},${y} z`}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => select(a.key)}
                     onDoubleClick={() => node && onOpenNote?.(node.path, false)}
                     onContextMenu={(event) => openMenu(event, a.key)}
                   >
@@ -481,12 +737,12 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
             <Inspector graph={graph} node={inspected} perform={perform} readNote={readNote} renderNote={renderNote} onOpenNote={onOpenNote} onClose={() => setClosedKey(inspected.key)} />
           </div>
         )}
-        {menu && (
+        {menu && !phone && (
           <div className="gs-tl-overlay">
             <PopupMenu at={menu.at} items={menu.items} label={menu.label} onClose={() => setMenu(null)} />
           </div>
         )}
-        {(create || rescheduling || walkKey !== null) && (
+        {!phone && (create || rescheduling || walkKey !== null) && (
           <div className="gs-tl-bottom gs-tl-overlay">
             {create && perform && (
               <QuickCreate request={create.request} anchor={nodeOf(create.anchor)} perform={perform} today={today} onClose={() => setCreate(null)} />
@@ -499,9 +755,219 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
         )}
         <Toast outcome={outcome} onDone={dismissOutcome} action={undo} />
       </div>
+      {phone && (
+        <>
+          {peek && peekNode && (
+            <PeekCard
+              peek={peek}
+              onDetails={() => openDetails(peekNode.key)}
+              onOpenNote={openNoteFromSheet(peekNode.path)}
+              onMore={() => openActions(peekNode.key)}
+            />
+          )}
+          {walkKey !== null && sheet === null && (
+            <DockCard label="Review walk" className="gs-dock--walk">
+              <ReviewWalk graph={graph} smells={smells} current={walkKey} onStep={stepWalk} onClose={() => setWalkKey(null)} docked onDetails={openDetails} />
+            </DockCard>
+          )}
+          {editSchedule && sheet === null && walkKey === null && (
+            <EditScheduleBar
+              alone={moveAlone}
+              onAlone={setMoveAlone}
+              onDone={() => setEditSchedule(false)}
+              hint={
+                drag && dragPreview
+                  ? `${drag.part === 'end' ? `Estimate ${formatDuration(timeline.bets.get(drag.key)!.estimate + drag.deltaEstimate)}` : formatDelta(drag.deltaStart)}${dragPreview.moves.length > 1 ? ` · ${dragPreview.moves.length} notes` : ''}`
+                  : `Drag a bar to move it${moveAlone ? ' alone' : ' with what follows it'}; drag its end to change the estimate.`
+              }
+            />
+          )}
+          <PhoneSheets
+            frame={frame}
+            sheet={sheet}
+            graph={graph}
+            smells={smells}
+            stats={stats}
+            today={today}
+            logs={logs}
+            perform={perform}
+            readNote={readNote}
+            renderNote={renderNote}
+            nodeOf={nodeOf}
+            onClose={closeSheet}
+            onActions={openActions}
+            onOpenNote={openNoteFromSheet}
+            onFocus={(key) => {
+              setSheet(null);
+              focus(key);
+            }}
+            onPreview={setDialogPreview}
+          />
+          {create && perform && (
+            <Sheet frame={frame} label={create.request.heading} onClose={() => setCreate(null)} className="gs-sheet--form">
+              <QuickCreate request={create.request} anchor={nodeOf(create.anchor)} perform={perform} today={today} onClose={() => setCreate(null)} />
+            </Sheet>
+          )}
+        </>
+      )}
     </div>
   );
 }
+
+/** A bar's dates for the peek card. */
+function barDates(bar: TimelineBet | undefined): string | null | undefined {
+  if (!bar) return undefined;
+  if (bar.unscheduled) return 'no start date';
+  return `${fromDay(bar.start)} → ${fromDay(bar.actualEnd ?? bar.plannedEnd)}`;
+}
+
+/**
+ * The part of the canvas a phone's docked card or sheet leaves free, as the right and bottom limits a focused note
+ * must stay within (the graph's `panIntoFree`): the top 40% in portrait (a sheet or a card covers the rest), and left
+ * of the 300 px card in landscape.
+ */
+function freeArea(orientation: 'portrait' | 'landscape', v: TimelineView) {
+  return orientation === 'portrait' ? { right: v.width - 60, bottom: Math.max(ROW_H, (v.height - RULER_H) * 0.4 - ROW_H) } : { right: v.width - 340, bottom: v.height - RULER_H - ROW_H * 2 };
+}
+
+/** The note under a pointer: a bar, a milestone, an assumption marker or a fixed point's chip. */
+function noteKeyAt(target: Element): string | null {
+  const el = target.closest<SVGElement>('[data-bar], [data-milestone], [data-assumption], [data-chip]');
+  if (!el) return null;
+  const d = el.dataset;
+  return d.bar ?? d.milestone ?? d.assumption ?? d.chip ?? null;
+}
+
+/** The phone's modal sheets (T5): details, actions, a confirm, smells, statistics and Reschedule. */
+function PhoneSheets(props: {
+  frame: PhoneFrame;
+  sheet: TimelineSheet | null;
+  graph: Graph;
+  smells: readonly Smell[];
+  stats: Stats;
+  today: string;
+  logs: ReadonlyMap<string, readonly ScheduleEntry[]> | undefined;
+  perform: ((intent: Intent) => Promise<EditOutcome>) | null;
+  readNote?: StrategyTimelineProps['readNote'];
+  renderNote?: StrategyTimelineProps['renderNote'];
+  nodeOf: (key: string) => GraphNode | undefined;
+  onClose: () => void;
+  onActions: (key: string) => void;
+  onOpenNote: (path: string) => (() => void) | undefined;
+  onFocus: (key: string) => void;
+  onPreview: (preview: Timeline | null) => void;
+}) {
+  const { frame, sheet, graph, onClose } = props;
+  if (!sheet) return null;
+  if (sheet.kind === 'actions') return <ActionSheet frame={frame} title={sheet.title} items={sheet.items} onClose={onClose} />;
+  if (sheet.kind === 'confirm') {
+    return (
+      <Sheet
+        frame={frame}
+        label={sheet.label}
+        onClose={onClose}
+        foot={
+          <>
+            <button type="button" className="gs-sheet-wide" onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="gs-sheet-wide mod-warning"
+              onClick={() => {
+                onClose();
+                sheet.run();
+              }}
+            >
+              {sheet.label.replace(/…$/, '')}
+            </button>
+          </>
+        }
+      >
+        <p className="gs-confirm-question">{sheet.question}</p>
+      </Sheet>
+    );
+  }
+  if (sheet.kind === 'smells') {
+    return (
+      <Sheet
+        frame={frame}
+        label="Smells"
+        onClose={onClose}
+        head={
+          <span className="gs-sheet-title">
+            Smells <span className="gs-count">{props.smells.length}</span>
+          </span>
+        }
+      >
+        <div className="gs-smells-list gs-smells-list--sheet">
+          <SmellsList graph={graph} smells={props.smells} messages onFocus={props.onFocus} />
+        </div>
+      </Sheet>
+    );
+  }
+  if (sheet.kind === 'stats') {
+    return (
+      <Sheet frame={frame} label="Statistics" onClose={onClose}>
+        <StatsBody stats={props.stats} />
+      </Sheet>
+    );
+  }
+  const node = props.nodeOf(sheet.key);
+  if (!node) return null;
+  if (sheet.kind === 'reschedule') {
+    if (!props.perform) return null;
+    return (
+      <Sheet frame={frame} label={`Reschedule ${idOf(node)}`} onClose={onClose} className="gs-sheet--reschedule">
+        <RescheduleDialog
+          graph={graph}
+          bet={node.key}
+          today={props.today}
+          logs={props.logs}
+          perform={props.perform}
+          onClose={onClose}
+          onPreview={props.onPreview}
+          variant="sheet"
+          initialAlone={sheet.alone}
+        />
+      </Sheet>
+    );
+  }
+  const peek = notePeek(node, titleOf(node), props.smells.filter((s) => s.node === node.key));
+  const open = props.onOpenNote(node.path);
+  return (
+    <Sheet
+      frame={frame}
+      label={`Details for ${idOf(node)}`}
+      onClose={onClose}
+      head={
+        <>
+          <span className="gs-sheet-kind">
+            <span className={`gs-pill ${peek.tone}`}>{peek.kind}</span>
+            <span className="gs-peek-id">{peek.id}</span>
+          </span>
+          <h2 className="gs-sheet-title">{peek.title}</h2>
+        </>
+      }
+      foot={
+        <>
+          <button type="button" className="gs-icon-button" aria-label="More actions" onClick={() => props.onActions(node.key)}>
+            <Icon name="more" />
+          </button>
+          {open && (
+            <button type="button" className="gs-sheet-wide" onClick={open}>
+              <Icon name="file" />
+              Open note
+            </button>
+          )}
+        </>
+      }
+    >
+      <Inspector graph={graph} node={node} perform={props.perform} readNote={props.readNote} renderNote={props.renderNote} onOpenNote={undefined} onClose={onClose} variant="sheet" />
+    </Sheet>
+  );
+}
+
 
 // ------------------------------------------------------------------ pieces
 
@@ -543,7 +1009,6 @@ function Bands({
   view,
   nodeOf,
   selected,
-  onSelect,
   onMenu,
 }: {
   timeline: Timeline;
@@ -551,7 +1016,6 @@ function Bands({
   view: TimelineView;
   nodeOf: (key: string) => GraphNode | undefined;
   selected: string | null;
-  onSelect: (key: string) => void;
   onMenu: (event: ReactMouseEvent, key: string) => void;
 }) {
   return (
@@ -577,8 +1041,6 @@ function Bands({
                   className={`gs-tl-milestone gs-status--${node.status ?? 'open'}${m.dateSource === 'undated' ? ' is-undated' : ''}${selected === key ? ' is-selected' : ''}`}
                   data-milestone={key}
                   data-date={fromDay(m.date)}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={() => onSelect(key)}
                   onContextMenu={(event) => onMenu(event, key)}
                 >
                   <line className="gs-tl-guide" x1={x} x2={x} y1={band.top + BAND_HEAD_H - 4} y2={band.top + band.height - BAND_PAD} />
@@ -600,8 +1062,6 @@ function Bands({
               <g
                 className={`gs-tl-chip gs-kind--fixed-point${selected === band.key ? ' is-selected' : ''}`}
                 data-chip={band.key}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => onSelect(band.key)}
                 onContextMenu={(event) => onMenu(event, band.key)}
               >
                 <rect x={view.width - chipW - 8} y={band.top + 5} width={chipW} height={BAND_HEAD_H - 10} rx={(BAND_HEAD_H - 10) / 2} />
@@ -652,6 +1112,7 @@ function Links({ timeline, rows, view }: { timeline: Timeline; rows: ReturnType<
 
 function Bar({
   bar,
+  handlePx,
   nextStart,
   top,
   view,
@@ -666,6 +1127,8 @@ function Bar({
   onMenu,
 }: {
   bar: TimelineBet;
+  /** The end handle's width: the last pixels of the bar (at most half of it), wider on a phone. */
+  handlePx: number;
   /** The start of the next bar in the same row: an outside label is cut off before it. */
   nextStart: number | null;
   top: number;
@@ -753,7 +1216,16 @@ function Bar({
           </text>
         </g>
       )}
-      {draggable && <rect className="gs-tl-end-handle" data-part="end" x={geo.x + geo.w - END_HANDLE_PX} y={geo.y} width={END_HANDLE_PX} height={BAR_H} />}
+      {draggable && (
+        <rect
+          className="gs-tl-end-handle"
+          data-part="end"
+          x={geo.x + geo.w - Math.min(handlePx, geo.w / 2)}
+          y={geo.y - (handlePx > BAR_H ? (handlePx - BAR_H) / 2 : 0)}
+          width={Math.min(handlePx, geo.w / 2)}
+          height={Math.max(BAR_H, handlePx)}
+        />
+      )}
     </g>
   );
 }

@@ -135,12 +135,16 @@ Release.
 
 ## Timeline view (plan `2026-12-06-strategy-timeline.md`, T4)
 
-- The graph tab's toolbar toggles Graph | Timeline (`mount.tsx` `StrategyView`; desktop only). The choice is per device
-  (local storage), `?view=timeline` on the dev page. The timeline writes nothing to the `.gsmap`.
+- The graph tab's toolbar toggles Graph | Timeline (`mount.tsx` `StrategyView`); on a phone it is under ⋯ in both views.
+  The choice is per device (local storage), `?view=timeline` on the dev page. The timeline writes nothing to the `.gsmap`.
 - `src/ui/timeline-model.ts` is the pure geometry (unit-tested); `StrategyTimeline.tsx` draws it. Every schedule
   change is a `reschedule` intent previewed by `cascade` (the drag, the end handle, Reschedule…, the inspector), and
   the toast's Undo is `restore-schedule`. The note menu lives in `src/ui/note-menu.ts`, shared with the graph.
-- Its fixture is `tools/timeline-vault.ts` (`?vault=timeline`), not `test-vault/`; e2e is `tests/e2e/timeline.spec.ts`.
+- Its fixture is `tools/timeline-vault.ts` (`?vault=timeline`), not `test-vault/`; e2e is `tests/e2e/timeline.spec.ts`,
+  and the phone's is the `timeline (T5)` block of `tests/e2e/phone.spec.ts`.
+- Phone (T5): its own pointer handler (one finger pans, two pinch time only, tap / double-tap / long-press). Bars drag
+  only with Edit schedule on (⋯). Its toolbar and edit bar are in `TimelinePhone.tsx`; sheets reuse `Phone.tsx`.
+- Stats (T6): `src/core/stats.ts` over closed bets and their log lines (`readScheduleLogs`), drawn by `src/ui/Stats.tsx`.
 
 ## Gotchas
 

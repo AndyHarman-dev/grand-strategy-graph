@@ -365,3 +365,195 @@ test('@visual phone surfaces, portrait', async ({ page }) => {
   await peek(page).getByRole('button', { name: 'Details', exact: true }).tap();
   await expect(page).toHaveScreenshot('phone-details.png');
 });
+
+/**
+ * The timeline on a phone (timeline plan T5), over the timeline vault (`?vault=timeline`). One finger pans, two pinch
+ * time; taps, double-taps and long-presses work on bars as on the graph's nodes.
+ */
+test.describe('timeline (T5)', () => {
+  const BETS = {
+    'B-2': 'Strategy/Bets/B-2 Learn Portuguese to B1.md',
+    'B-5': 'Strategy/Bets/B-5 Sell pottery at weekend markets.md',
+    'B-6': 'Strategy/Bets/B-6 Save 20000 for kiln and lease.md',
+  } as const;
+  const bar = (page: Page, key: string) => page.locator(`[data-bar="${key}"]:not([data-ghost]) .gs-tl-bar-body`);
+  const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Timeline' });
+  async function field(page: Page, key: keyof typeof BETS, name: string) {
+    const text = await page.evaluate((path) => window.gsDev.file(path), BETS[key]);
+    return text.match(new RegExp(`^${name}: (.*)$`, 'm'))?.[1] ?? null;
+  }
+  /** A point on a bar's visible part, clear of the label's start and of the end grip. */
+  async function onBar(page: Page, key: string) {
+    const box = (await bar(page, key).boundingBox())!;
+    const left = Math.max(box.x, 70);
+    return { x: Math.min(left + 30, box.x + box.width / 2), y: box.y + box.height / 2 };
+  }
+  /** A point of the timeline with nothing on it but the background, above any docked card. */
+  async function emptyTimelinePoint(page: Page) {
+    return page.evaluate(() => {
+      for (let y = 160; y < innerHeight * 0.6; y += 11) {
+        for (let x = 80; x < innerWidth - 20; x += 11) {
+          const el = document.elementFromPoint(x, y);
+          if (el?.closest('.gs-tl-svg') && !el.closest('[data-bar], [data-milestone], [data-assumption], [data-chip], .gs-tl-ruler')) return { x, y };
+        }
+      }
+      throw new Error('no empty point');
+    });
+  }
+  async function touches(page: Page, type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) {
+    if (!sessions.has(page)) sessions.set(page, page.context().newCDPSession(page));
+    const cdp = await sessions.get(page)!;
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?vault=timeline&view=timeline&phone=1&today=2026-10-01');
+    await expect(bar(page, 'B-2')).toBeVisible();
+    // Months, so a bar is wide enough to touch, with B-5 in view.
+    await toolbar(page).getByRole('button', { name: 'Zoom' }).tap();
+    await page.getByRole('menuitem', { name: 'Month' }).tap();
+    await page.evaluate(() => window.gsDev.reveal('B-5'));
+    await page.waitForTimeout(200);
+    await peek(page).getByRole('button', { name: 'Details', exact: true }).waitFor();
+    // Reveal selects: tap empty space to clear it.
+    await press(page, await emptyTimelinePoint(page), 40);
+    await expect(peek(page)).toHaveCount(0);
+  });
+
+  test('has the phone toolbar, clear of the navbar, and switches to the graph and back from ⋯', async ({ page }) => {
+    await expect(page.locator('.gs-tl-toolbar')).toHaveCount(0);
+    for (const name of ['Today', 'Zoom', /^Smells, \d+$/, 'Statistics', 'Review walk', 'More timeline options']) await expect(toolbar(page).getByRole('button', { name })).toBeVisible();
+    for (const right of await toolbar(page).getByRole('button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right))) expect(right).toBeLessThanOrEqual(PORTRAIT.width);
+    await clearOfNavbar(page);
+    await toolbar(page).getByRole('button', { name: 'More timeline options' }).tap();
+    await page.getByRole('menuitem', { name: 'Show graph' }).tap();
+    await expect(node(page, 'B-2')).toBeVisible();
+    await page.getByRole('toolbar', { name: 'Graph' }).getByRole('button', { name: 'More graph options' }).tap();
+    await page.getByRole('menuitem', { name: 'Show timeline' }).tap();
+    await expect(bar(page, 'B-2')).toBeVisible();
+  });
+
+  test('tap peeks, double-tap opens the details, long-press the actions', async ({ page }) => {
+    await press(page, await onBar(page, 'B-5'), 40);
+    await expect(peek(page)).toContainText('B-5');
+    await expect(peek(page)).toContainText('2026-09-07 →');
+    await press(page, await emptyTimelinePoint(page), 40);
+    await expect(peek(page)).toHaveCount(0);
+
+    const at = await onBar(page, 'B-5');
+    await press(page, at, 40);
+    await page.waitForTimeout(80);
+    await press(page, at, 40);
+    const details = page.getByRole('dialog', { name: 'Details for B-5' });
+    await expect(details).toBeVisible();
+    await expect(details.getByLabel('Started')).toHaveValue('2026-09-07');
+    await details.getByRole('button', { name: 'Close Details for B-5' }).tap();
+
+    await press(page, await onBar(page, 'B-5'), 700);
+    const actions = page.getByRole('dialog', { name: /^B-5 / });
+    await expect(actions).toBeVisible();
+    for (const name of ['Show details', 'Reschedule…', 'Move alone…', 'Open note']) await expect(actions.getByRole('menuitem', { name })).toBeVisible();
+    // The lift's click didn't close it.
+    await page.waitForTimeout(300);
+    await expect(actions).toBeVisible();
+  });
+
+  test('one finger pans and never reschedules, unless Edit schedule is on', async ({ page }) => {
+    const before = (await bar(page, 'B-5').boundingBox())!;
+    await swipe(page, await onBar(page, 'B-5'), -120, 0);
+    // Chrome treats a fast CDP swipe as a fling: a tap during it only stops the fling (no click), as on a device.
+    await page.waitForTimeout(1000);
+    const after = (await bar(page, 'B-5').boundingBox())!;
+    expect(Math.round(before.x - after.x)).toBe(120);
+    expect(await field(page, 'B-5', 'started')).toBe('2026-09-07');
+    expect(await page.evaluate(() => window.gsDev.writes())).toBe(0);
+
+    await toolbar(page).getByRole('button', { name: 'More timeline options' }).tap();
+    await page.getByRole('menuitem', { name: 'Edit schedule' }).tap();
+    const edit = page.getByRole('region', { name: 'Edit schedule' });
+    await expect(edit).toBeVisible();
+    await clearOfNavbar(page);
+    await swipe(page, await onBar(page, 'B-5'), 70, 0); // 10 px a day: a week
+    await expect.poll(() => field(page, 'B-5', 'started')).toBe('2026-09-14');
+    await expect.poll(() => field(page, 'B-6', 'started')).toBe('2026-11-09');
+    await page.waitForTimeout(1000);
+    // Move alone: B-6 stays.
+    await edit.getByRole('switch', { name: 'Move alone' }).tap();
+    await swipe(page, await onBar(page, 'B-5'), -70, 0);
+    await expect.poll(() => field(page, 'B-5', 'started')).toBe('2026-09-07');
+    expect(await field(page, 'B-6', 'started')).toBe('2026-11-09');
+    await page.waitForTimeout(1000);
+    // Tapping the toast dismisses it.
+    await page.locator('.gs-toast').tap();
+    await expect(page.locator('.gs-toast')).toHaveCount(0);
+    await edit.getByRole('button', { name: 'Done editing schedule' }).tap();
+    await expect(edit).toHaveCount(0);
+  });
+
+  test('two fingers pinch time only: bars get wider, rows keep their height', async ({ page }) => {
+    const before = (await bar(page, 'B-5').boundingBox())!;
+    const y = 520;
+    await touches(page, 'touchStart', [{ x: 150, y }, { x: 250, y }]);
+    for (let i = 1; i <= 6; i++) await touches(page, 'touchMove', [{ x: 150 - i * 10, y }, { x: 250 + i * 10, y }]);
+    await touches(page, 'touchEnd', []);
+    const after = (await bar(page, 'B-5').boundingBox())!;
+    expect(after.width / before.width).toBeCloseTo(220 / 100, 1); // the fingers went from 100 px apart to 220
+    expect(Math.round(after.y)).toBe(Math.round(before.y));
+    expect(Math.round(after.height)).toBe(Math.round(before.height));
+    expect(await page.evaluate(() => window.gsDev.writes())).toBe(0);
+  });
+
+  test('the reschedule sheet previews, applies, and the toast undoes it', async ({ page }) => {
+    await press(page, await onBar(page, 'B-5'), 700);
+    await page.getByRole('menuitem', { name: 'Reschedule…' }).tap();
+    const sheet = page.getByRole('dialog', { name: 'Reschedule B-5' });
+    await expect(sheet).toBeVisible();
+    const s = (await sheet.boundingBox())!;
+    expect(s.height).toBeLessThanOrEqual(PORTRAIT.height * 0.62 + 1);
+    // The bar is above the sheet, where its preview shows.
+    expect((await bar(page, 'B-5').boundingBox())!.y).toBeLessThan(s.y);
+    await sheet.getByRole('button', { name: '+1w' }).first().tap();
+    await expect(sheet.getByRole('list', { name: 'What moves' })).toContainText('B-6');
+    await expect(page.locator('[data-ghost="B-5"]')).toBeAttached();
+    await sheet.getByRole('button', { name: 'Apply' }).tap();
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(() => field(page, 'B-5', 'started')).toBe('2026-09-14');
+    await page.locator('.gs-toast').getByRole('button', { name: 'Undo' }).tap();
+    await expect.poll(() => field(page, 'B-5', 'started')).toBe('2026-09-07');
+    await expect.poll(() => field(page, 'B-6', 'started')).toBe('2026-11-02');
+  });
+
+  test('smells and statistics are sheets; a smell pans to its bar', async ({ page }) => {
+    await toolbar(page).getByRole('button', { name: 'Statistics' }).tap();
+    await expect(page.getByRole('dialog', { name: 'Statistics' })).toContainText('From 2 closed bets');
+    await page.getByRole('button', { name: 'Close Statistics' }).tap();
+    await toolbar(page).getByRole('button', { name: /^Smells, / }).tap();
+    const smells = page.getByRole('dialog', { name: 'Smells' });
+    await smells.getByRole('button', { name: /^B-9 / }).first().tap();
+    await expect(smells).toHaveCount(0);
+    await expect(peek(page)).toContainText('B-9');
+    await expect(page.locator('[data-bar="B-9"]')).toBeInViewport();
+  });
+
+  test.describe('landscape', () => {
+    test.use({ viewport: LANDSCAPE });
+
+    test('the toolbar is a rail, and the walk docks on the right with its bar clear of it', async ({ page }) => {
+      const rail = (await toolbar(page).boundingBox())!;
+      expect(rail.height).toBeGreaterThan(rail.width);
+      await clearOfNavbar(page);
+      await toolbar(page).getByRole('button', { name: 'Review walk' }).tap();
+      for (let i = 0; i < 3; i++) {
+        await page.waitForTimeout(300);
+        const selected = page.locator('.gs-tl-bar.is-selected .gs-tl-bar-body, .gs-tl-milestone.is-selected, .gs-tl-chip.is-selected');
+        if ((await selected.count()) && (await page.locator('.gs-tl-bar.is-selected').count())) {
+          const b = (await page.locator('.gs-tl-bar.is-selected .gs-tl-bar-body').boundingBox())!;
+          const start = { x: b.x, y: b.y, width: 1, height: b.height };
+          expect(overlap(start, (await walk(page).boundingBox())!)).toBe(false);
+        }
+        await clearOfNavbar(page);
+        await walk(page).getByRole('button', { name: /^Next: / }).tap();
+      }
+    });
+  });
+});

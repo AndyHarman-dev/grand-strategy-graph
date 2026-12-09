@@ -534,3 +534,101 @@
 .gs-stats-table thead th:first-child {
   text-align: left;
 }
+
+/* ---- The phone (T5, D22): the graph's toolbar, sheets and docked cards; the canvas leaves room for the toolbar. */
+.gs-timeline.gs-graph--phone .gs-tl-canvas {
+  margin-top: 64px;
+}
+.gs-timeline.gs-graph--phone[data-orientation='landscape'] .gs-tl-canvas {
+  margin-top: 0;
+  margin-left: calc(var(--gs-inset-left) + 52px);
+}
+.gs-graph button.gs-tool.gs-tool--icon {
+  width: var(--gs-touch);
+  padding: 0;
+}
+/* Edit schedule: every movable bar shows its end grip (a phone has no hover). */
+.gs-timeline.is-editing-schedule .gs-tl-bar.is-draggable .gs-tl-end-handle {
+  fill: color-mix(in srgb, var(--gs-c, var(--interactive-accent)) 35%, transparent);
+}
+.gs-timeline.is-editing-schedule .gs-tl-bar.is-draggable .gs-tl-bar-body {
+  stroke-dasharray: 4 2;
+}
+.gs-tl-edit-bar {
+  padding: 8px 12px 10px;
+  gap: 6px;
+}
+.gs-tl-edit-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.gs-tl-switch {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--gs-touch);
+  font-size: 15px;
+}
+/* The reschedule sheet: at most 62% of the height in portrait, and a lighter scrim, so the preview shows above it. */
+.gs-phone-layer .gs-sheet.gs-sheet--reschedule {
+  max-height: calc(var(--gs-view-height, 100vh) * 0.62);
+}
+.gs-phone-layer:has(.gs-sheet--reschedule) .gs-scrim {
+  background: rgba(0, 0, 0, 0.12);
+}
+.gs-reschedule.gs-reschedule--sheet {
+  width: auto;
+  max-width: none;
+  padding: 0 4px 8px;
+}
+.gs-reschedule--sheet .gs-reschedule-row button,
+.gs-reschedule--sheet .gs-reschedule-buttons button {
+  min-height: var(--gs-touch);
+  min-width: var(--gs-touch);
+}
+.gs-reschedule--sheet .gs-reschedule-row {
+  flex-wrap: nowrap;
+}
+.gs-reschedule--sheet .gs-reschedule-row:not([role='radiogroup']) {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.gs-reschedule--sheet .gs-reschedule-label {
+  grid-column: 1 / -1;
+  width: auto;
+}
+.gs-reschedule--sheet .gs-reschedule-row input:not([type='radio']) {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 40px;
+  box-sizing: border-box;
+  font-size: 15px;
+}
+/* Estimate: −1w, the field, +1w on one line. */
+.gs-reschedule--sheet .gs-reschedule-row[aria-label='Estimate'] {
+  grid-template-columns: var(--gs-touch) 1fr var(--gs-touch);
+}
+.gs-reschedule--sheet .gs-reschedule-row[aria-label='Estimate'] input {
+  grid-column: auto;
+}
+.gs-reschedule--sheet input[type='radio'] {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0 6px 0 0;
+}
+.gs-reschedule--sheet .gs-reschedule-row[role='radiogroup'] label {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  min-height: var(--gs-touch);
+  font-size: 15px;
+}
+.gs-reschedule--sheet .gs-reschedule-buttons button {
+  flex: 1;
+}
+.gs-phone-layer .gs-stats-tile-value {
+  font-size: 22px;
+}
