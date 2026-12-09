@@ -170,10 +170,17 @@ describe('undo (restore-schedule, T13)', () => {
     expect(vault.files['Strategy/B-1.md']).toContain('estimate:'); // emptied, as set-field does, not removed
   });
 
+  it('restores an estimate the graph flags, as it was written (an undo puts back what was replaced)', async () => {
+    const { run, fm } = await setup({ ...fp, ...note('B-1', { started: '2026-09-01', estimate: '6 weeks', deadline: '2026-10-02' }) });
+    const result = await run({ kind: 'reschedule', key: 'B-1', deltaStart: 7, deltaEstimate: 0, alone: false });
+    expect(await fm('B-1')).toMatchObject({ started: '2026-09-08', estimate: '31d' });
+    expect((await run({ kind: 'restore-schedule', values: result.plan!.undo! })).error).toBeUndefined();
+    expect(await fm('B-1')).toMatchObject({ started: '2026-09-01', estimate: '6 weeks' });
+  });
+
   it('refuses bad values', async () => {
     const { run } = await setup(chain());
     expect((await run({ kind: 'restore-schedule', values: [{ key: 'B-1', started: 'soon', estimate: null }] })).error).toContain('not a date');
-    expect((await run({ kind: 'restore-schedule', values: [{ key: 'B-1', started: '2026-09-01', estimate: 'long' }] })).error).toContain('not a duration');
     expect((await run({ kind: 'restore-schedule', values: [{ key: 'M-1', started: '2026-09-01', estimate: null }] })).error).toContain('only a bet');
   });
 });
@@ -188,6 +195,14 @@ describe('status changes keep `ended` and `started` (T2)', () => {
     expect((await fm('B-1')).ended).toBeNull();
     await run({ kind: 'set-status', key: 'B-1', status: 'killed' });
     expect((await fm('B-1')).ended).toBe(TODAY);
+    expect(body('B-1')).toContain('- 2026-08-01: Killed.');
+  });
+
+  it('won ↔ killed keeps the day it ended and logs the new status only', async () => {
+    const { run, fm, body } = await setup({ ...fp, ...note('B-1', { started: '2026-06-01', status: 'won', ended: '2026-07-01' }) });
+    const result = await run({ kind: 'set-status', key: 'B-1', status: 'killed' });
+    expect(result.plan!.writes.map((w) => (w.kind === 'set-field' ? w.field : w.kind))).toEqual(['status', 'append-log']);
+    expect((await fm('B-1')).ended).toBe('2026-07-01');
     expect(body('B-1')).toContain('- 2026-08-01: Killed.');
   });
 

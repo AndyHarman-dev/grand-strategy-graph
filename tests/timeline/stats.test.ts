@@ -13,7 +13,7 @@ const bet = (id: string, fm: Record<string, unknown>, log: string[] = []) => ({
  * Known answers (days):
  * - B-1 won on time: 28 of 28 planned → ×1, hit.
  * - B-2 won 14 days late: first estimate 4w (its log raised it to 6w), 41 days → ×41/28; one cascade reschedule.
- * - B-3 killed, no `ended`: ends on its "Killed." line (49 days of 91 = deadline − start, no estimate); its first
+ * - B-3 killed, no `ended`: ends on its "Killed." line (49 days of 60 = the first deadline − start, no estimate); its first
  *   deadline (2026-05-01, from the log) was hit; a reschedule that was undone counts for nothing.
  * - B-4 killed with no `ended` and no log: ends on its deadline (T15), so hit; 91 of 56 days.
  * - B-7 won, no deadline: 101 days of 14; not in the deadline share.
@@ -50,7 +50,7 @@ describe('statistics (T6)', () => {
     expect(s.bets.map((b) => [b.key, b.endSource, b.estimate, b.actual, b.hit, b.slip, b.reschedules, b.cascades, b.quarter])).toEqual([
       ['B-1', 'ended', 28, 28, true, null, 0, 0, '2026-Q1'],
       ['B-2', 'ended', 28, 41, false, 14, 1, 1, '2026-Q1'],
-      ['B-3', 'log', 91, 49, true, null, 0, 0, '2026-Q2'],
+      ['B-3', 'log', 60, 49, true, null, 0, 0, '2026-Q2'],
       ['B-4', 'deadline', 56, 91, true, null, 0, 0, '2026-Q3'],
       ['B-7', 'ended', 14, 101, null, null, 0, 0, '2027-Q1'],
     ]);

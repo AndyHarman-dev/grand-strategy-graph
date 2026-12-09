@@ -59,11 +59,14 @@ export function PopupMenu({ at, items, onClose, label }: { at: { x: number; y: n
  * stays longer; a click anywhere else on it dismisses it.
  */
 export function Toast({ outcome, onDone, action }: { outcome: (EditOutcome & { id: number }) | null; onDone: () => void; action?: { label: string; run: () => void } | null }) {
+  // On whether there is an action, not on the object: callers build it each render, and a re-render (a pan) must not
+  // restart the timer.
+  const hasAction = !!action;
   useEffect(() => {
     if (!outcome) return;
-    const timer = setTimeout(onDone, !outcome.ok ? 9000 : action ? 8000 : 4000);
+    const timer = setTimeout(onDone, !outcome.ok ? 9000 : hasAction ? 8000 : 4000);
     return () => clearTimeout(timer);
-  }, [outcome, onDone, action]);
+  }, [outcome, onDone, hasAction]);
   if (!outcome) return null;
   return (
     <div className={`gs-toast${outcome.ok ? '' : ' is-error'}`} role="status" aria-live="polite" onClick={action ? onDone : undefined}>

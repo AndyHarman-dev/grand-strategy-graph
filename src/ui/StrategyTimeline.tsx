@@ -280,6 +280,8 @@ export function StrategyTimeline({
 
   // ---- dragging a bar (reschedule) and panning
   const [drag, setDrag] = useState<Drag | null>(null);
+  /** The last drag set, for the pointer-up: the state can be a move behind when the finger lifts right after one. */
+  const lastDrag = useRef<Drag | null>(null);
   /**
    * The gesture under way. A pan remembers the note it started on (a tap selects it); a bar gesture can drag; a pinch
    * (two touches) zooms time only, around the fingers' midpoint.
@@ -357,9 +359,11 @@ export function StrategyTimeline({
       pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       event.currentTarget.setPointerCapture(event.pointerId);
       cancelPress();
+      lastDrag.current = null;
       if (pointers.current.size >= 2) {
         // A second finger: a pinch, whatever the first one was doing.
         setDrag(null);
+        lastDrag.current = null;
         const [a, b] = [...pointers.current.values()];
         const left = event.currentTarget.getBoundingClientRect().left;
         gesture.current = { kind: 'pinch', from: view, dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), midX: (a.x + b.x) / 2 - left };
@@ -382,6 +386,7 @@ export function StrategyTimeline({
           press.current = null;
           gesture.current = null;
           setDrag(null);
+          lastDrag.current = null;
           lastTap.current = null;
           held.current = pointer;
           // Until the finger is up, and a moment after; never for long, should no lift come.
@@ -420,7 +425,9 @@ export function StrategyTimeline({
       const days = snap(dx / view.pxPerDay, snapUnit(view.pxPerDay));
       const bar = timeline.bets.get(g.key)!;
       const alone = phone ? moveAlone : event.ctrlKey || event.metaKey;
-      setDrag(g.part === 'end' ? { key: g.key, part: 'end', deltaStart: 0, deltaEstimate: Math.max(days, 1 - bar.estimate), alone } : { key: g.key, part: 'move', deltaStart: days, deltaEstimate: 0, alone });
+      const next: Drag = g.part === 'end' ? { key: g.key, part: 'end', deltaStart: 0, deltaEstimate: Math.max(days, 1 - bar.estimate), alone } : { key: g.key, part: 'move', deltaStart: days, deltaEstimate: 0, alone };
+      lastDrag.current = next;
+      setDrag(next);
     },
     [view, timeline, clampScroll, phone, moveAlone]
   );
@@ -469,20 +476,23 @@ export function StrategyTimeline({
         else select(g.key);
         return;
       }
-      if (g.kind !== 'bar' || !drag) return;
+      const done = lastDrag.current;
+      lastDrag.current = null;
+      if (g.kind !== 'bar' || !done) return;
       setDrag(null);
-      if ((drag.deltaStart || drag.deltaEstimate) && perform) {
-        void perform({ kind: 'reschedule', key: drag.key, deltaStart: drag.deltaStart, deltaEstimate: drag.deltaEstimate, alone: drag.alone });
+      if ((done.deltaStart || done.deltaEstimate) && perform) {
+        void perform({ kind: 'reschedule', key: done.key, deltaStart: done.deltaStart, deltaEstimate: done.deltaEstimate, alone: done.alone });
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [drag, perform, select, phone, tap]
+    [perform, select, phone, tap]
   );
   /** The browser took the touch over (or the window lost it): nothing is applied. */
   const onPointerCancel = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     endPointer(event);
     gesture.current = null;
     setDrag(null);
+    lastDrag.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const onKeyDown = useCallback(
@@ -492,6 +502,7 @@ export function StrategyTimeline({
         if (drag) {
           gesture.current = null;
           setDrag(null);
+          lastDrag.current = null;
         } else select(null);
         setMenu(null);
       }
@@ -748,7 +759,7 @@ export function StrategyTimeline({
               <QuickCreate request={create.request} anchor={nodeOf(create.anchor)} perform={perform} today={today} onClose={() => setCreate(null)} />
             )}
             {rescheduling && perform && !create && (
-              <RescheduleDialog graph={graph} bet={rescheduling} today={today} logs={logs} perform={perform} onClose={() => setRescheduling(null)} onPreview={setDialogPreview} />
+              <RescheduleDialog key={rescheduling} graph={graph} bet={rescheduling} today={today} logs={logs} perform={perform} onClose={() => setRescheduling(null)} onPreview={setDialogPreview} />
             )}
             {walkKey !== null && !create && !rescheduling && <ReviewWalk graph={graph} smells={smells} current={walkKey} onStep={stepWalk} onClose={() => setWalkKey(null)} />}
           </div>
@@ -920,6 +931,7 @@ function PhoneSheets(props: {
     return (
       <Sheet frame={frame} label={`Reschedule ${idOf(node)}`} onClose={onClose} className="gs-sheet--reschedule">
         <RescheduleDialog
+          key={node.key}
           graph={graph}
           bet={node.key}
           today={props.today}

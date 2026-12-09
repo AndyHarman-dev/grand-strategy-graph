@@ -1341,7 +1341,7 @@ function Flow({
         )}
         {rescheduling && perform && !phone && (
           <Panel position="bottom-center">
-            <RescheduleDialog graph={graph} bet={rescheduling} today={today ?? localToday()} perform={perform} onClose={() => setRescheduling(null)} />
+            <RescheduleDialog key={rescheduling} graph={graph} bet={rescheduling} today={today ?? localToday()} perform={perform} onClose={() => setRescheduling(null)} />
           </Panel>
         )}
         {editor && editedItem && !phone && (

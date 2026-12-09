@@ -9,7 +9,7 @@
  */
 import { planAssumption, planBet, planMilestone, type ScheduleRestore } from './actions';
 import { cascade, isCascadeError } from './cascade';
-import { formatDelta, parseDuration, toDay } from './duration';
+import { formatDelta, toDay } from './duration';
 import { formatScheduleText, type ScheduleChange } from './schedule-log';
 import { buildTimeline, LOCKED_STATUSES } from './timeline';
 import { BETS_FOLDER } from './constants';
@@ -99,10 +99,12 @@ const NO_CHANGE: Omit<ScheduleChange, 'kind'> = { delta: null, from: {}, to: {},
 function statusSideWrites(bet: GraphNode, status: string, today: string): PlannedWrite[] {
   const writes: PlannedWrite[] = [];
   const closing = LOCKED_STATUSES.includes(status);
+  const wasClosed = LOCKED_STATUSES.includes(bet.status ?? '');
   if (closing) {
-    writes.push({ kind: 'set-field', path: bet.path, field: 'ended', value: today });
+    // Won ↔ killed keeps the day it ended (when it has one): only the status line is new.
+    if (!wasClosed || toDay(bet.ended) === null) writes.push({ kind: 'set-field', path: bet.path, field: 'ended', value: today });
     writes.push({ kind: 'append-log', path: bet.path, line: logLine(today, formatScheduleText({ ...NO_CHANGE, kind: 'status', status: status as 'won' | 'killed' })) });
-  } else if (LOCKED_STATUSES.includes(bet.status ?? '') && bet.frontmatter.ended != null && bet.frontmatter.ended !== '') {
+  } else if (wasClosed && bet.frontmatter.ended != null && bet.frontmatter.ended !== '') {
     writes.push({ kind: 'set-field', path: bet.path, field: 'ended', value: null });
   }
   if (bet.status === 'dormant' && status === 'active') writes.push({ kind: 'set-field', path: bet.path, field: 'started', value: today });
@@ -282,7 +284,9 @@ export function planIntent(intent: Intent, env: EditEnv): ActionPlan | PlanError
         if (isPlanError(n)) return n;
         if (n.type !== 'bet') return fail(`${label(n)} is a ${n.type}: only a bet has a schedule.`);
         if (!DATE.test(value.started)) return fail(`"${value.started}" is not a date (YYYY-MM-DD).`);
-        if (value.estimate !== null && parseDuration(value.estimate) === null) return fail(`"${value.estimate}" is not a duration.`);
+        // An estimate is restored as it was written, even one the graph flags (`invalid-duration`): Undo puts back what
+        // the reschedule replaced.
+        if (value.estimate !== null && typeof value.estimate !== 'string') return fail('The estimate to restore is not text.');
         if (n.started !== value.started) writes.push({ kind: 'set-field', path: n.path, field: 'started', value: value.started });
         if (n.estimate !== value.estimate) writes.push({ kind: 'set-field', path: n.path, field: 'estimate', value: value.estimate });
         writes.push({ kind: 'append-log', path: n.path, line: logLine(env.today, formatScheduleText({ ...NO_CHANGE, kind: 'undone' })) });

@@ -100,9 +100,10 @@ export function betStat(node: GraphNode, entries: readonly ScheduleEntry[] = [])
   const start = toDay(node.started);
   if (start === null) return null;
   const firstEstimate = entries.find((e) => e.from.estimate !== undefined)?.from.estimate;
-  const estimate = estimateOf(firstEstimate !== undefined ? { ...node, estimate: firstEstimate } : node).days;
   const firstDeadline = entries.find((e) => e.kind === 'deadline' && e.from.deadline !== undefined)?.from.deadline;
   const deadline = toDay(firstDeadline) ?? toDay(node.deadline);
+  // An estimate that came from `deadline − started` is the first deadline's, not the extended one's.
+  const estimate = estimateOf({ ...node, estimate: firstEstimate ?? node.estimate, deadline: firstDeadline ?? node.deadline }).days;
   // The end falls back on the deadline as it stands (what the timeline draws), not the first one.
   const end = endOf(node, entries, toDay(node.deadline));
   if (!end) return null;
