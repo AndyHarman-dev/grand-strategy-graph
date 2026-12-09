@@ -15,7 +15,8 @@ import { formatDelta, formatDuration, fromDay } from '../core/duration';
 import type { Intent } from '../core/edits';
 import type { EditOutcome } from '../core/perform';
 import { reviewWalk, type WalkStep } from '../core/review-walk';
-import { parseScheduleLog, type ScheduleEntry } from '../core/schedule-log';
+import type { ScheduleEntry } from '../core/schedule-log';
+import { computeStats, readScheduleLogs } from '../core/stats';
 import type { Graph, GraphNode } from '../core/schema';
 import { findSmells, type Smell } from '../core/smells';
 import { buildTimeline, type Timeline, type TimelineBet } from '../core/timeline';
@@ -24,6 +25,7 @@ import { Inspector } from './Inspector';
 import { localToday, titleOf } from './model';
 import { noteMenuItems } from './note-menu';
 import { RescheduleDialog } from './Reschedule';
+import { StatsPanel } from './Stats';
 import { ReviewWalk, SmellsPanel } from './ReviewPanels';
 import {
   BAND_HEAD_H,
@@ -95,11 +97,8 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
   useEffect(() => {
     if (!readNote) return;
     let live = true;
-    const wanted = graph.nodes.filter((n) => n.type === 'bet' && LOGGED_STATUSES.has(n.status ?? ''));
-    void Promise.all(wanted.map((n) => readNote(n.path).then((text) => [n.key, parseScheduleLog(text)] as const, () => null))).then((read) => {
-      if (!live) return;
-      const next = new Map(read.filter((r) => r !== null));
-      setLogs((was) => (was && sameLogs(was, next) ? was : next));
+    void readScheduleLogs(graph, readNote).then((next) => {
+      if (live) setLogs((was) => (was && sameLogs(was, next) ? was : next));
     });
     return () => {
       live = false;
@@ -107,6 +106,7 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
   }, [graph, readNote]);
   const timeline = useMemo(() => buildTimeline(graph, { today, logs }), [graph, today, logs]);
   const smells = useMemo(() => findSmells(graph, { today }), [graph, today]);
+  const stats = useMemo(() => computeStats(graph, logs), [graph, logs]);
   const smellsByNode = useMemo(() => {
     const by = new Map<string, Smell[]>();
     for (const s of smells) by.set(s.node, [...(by.get(s.node) ?? []), s]);
@@ -367,6 +367,7 @@ export function StrategyTimeline({ graph, today: todayProp, onEdit, onOpenNote, 
       <div className="gs-tl-toolbar gs-toolbar">
         {viewToggle}
         <SmellsPanel graph={graph} smells={smells} onFocus={focus} />
+        <StatsPanel stats={stats} />
         <button className="gs-toolbar-button" onClick={() => (walkKey === null ? startWalk() : setWalkKey(null))} aria-pressed={walkKey !== null}>
           Review walk
         </button>
@@ -758,8 +759,6 @@ function Bar({
 }
 
 
-/** The statuses whose log the timeline reads: a won or killed bet's end, an extended bet's earlier deadline. */
-const LOGGED_STATUSES = new Set(['won', 'killed', 'extended']);
 
 const sameLogs = (a: ReadonlyMap<string, readonly ScheduleEntry[]>, b: ReadonlyMap<string, readonly ScheduleEntry[]>) =>
   a.size === b.size && [...a].every(([key, entries]) => JSON.stringify(b.get(key)) === JSON.stringify(entries));

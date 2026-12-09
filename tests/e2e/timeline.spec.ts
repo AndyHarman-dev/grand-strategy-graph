@@ -174,6 +174,18 @@ test('the inspector shows a bet’s schedule and edits its estimate', async ({ p
   await expect.poll(() => field(page, 'B-2', 'estimate')).toBe('20w');
 });
 
+test('the Stats panel sums up the closed bets, as far as the logs say', async ({ page }) => {
+  await page.goto(`/?vault=timeline&view=timeline&today=${TODAY}`);
+  await expect(bar(page, 'B-2')).toBeVisible();
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Statistics' });
+  // B-1 won on time; B-8 killed on its "Killed." log line, before its deadline.
+  await expect(panel).toContainText('From 2 closed bets');
+  await expect(panel.locator('.gs-stats-tile').first()).toContainText('100%');
+  await expect(panel.getByRole('img', { name: /Deadlines hit, per quarter closed/ })).toBeVisible();
+  await expect(panel).toContainText('Needs bets closed in two quarters.');
+});
+
 test.describe('screenshots @visual', () => {
   for (const theme of ['light', 'dark']) {
     test(`timeline vault, ${theme}`, async ({ page }) => {

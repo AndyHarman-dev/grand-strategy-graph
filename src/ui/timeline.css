@@ -413,3 +413,124 @@
   height: auto;
   font-weight: 600;
 }
+
+/* Statistics (T6): tiles, four small charts and a table; the desktop panel and the phone sheet share them. */
+.gs-stats-panel {
+  width: 360px;
+  max-height: 70vh;
+}
+.gs-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0;
+}
+.gs-stats-empty,
+.gs-stats-basis {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+}
+.gs-stats-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.gs-stats-tile {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+}
+.gs-stats-tile-label,
+.gs-stats-tile-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+}
+.gs-stats-tile-value {
+  color: var(--text-normal);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.gs-stats-chart {
+  margin: 0;
+}
+.gs-stats-chart figcaption {
+  margin-bottom: 2px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+  font-weight: 600;
+}
+.gs-stats-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.gs-stats-axis {
+  stroke: var(--background-modifier-border);
+  stroke-width: 1;
+}
+.gs-stats-bar {
+  fill: var(--interactive-accent);
+}
+.gs-stats-line {
+  fill: none;
+  stroke: var(--interactive-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.gs-stats-dot {
+  fill: var(--interactive-accent);
+  stroke: var(--background-secondary);
+  stroke-width: 2;
+}
+.gs-stats-reference {
+  stroke: var(--text-faint);
+  stroke-dasharray: 3 3;
+}
+.gs-stats-reference-label,
+.gs-stats-tick {
+  fill: var(--text-muted);
+  font-size: 9px;
+}
+.gs-stats-tick,
+.gs-stats-value {
+  text-anchor: middle;
+}
+.gs-stats-value {
+  fill: var(--text-normal);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.gs-stats-hit {
+  fill: transparent;
+}
+.gs-stats-mark:hover .gs-stats-hit {
+  fill: var(--background-modifier-hover);
+}
+.gs-stats-table summary {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+  cursor: pointer;
+}
+.gs-stats-table table {
+  width: 100%;
+  margin-top: 4px;
+  border-collapse: collapse;
+  font-size: var(--font-ui-smaller, 12px);
+  font-variant-numeric: tabular-nums;
+}
+.gs-stats-table th,
+.gs-stats-table td {
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  text-align: right;
+}
+.gs-stats-table th[scope='row'],
+.gs-stats-table thead th:first-child {
+  text-align: left;
+}

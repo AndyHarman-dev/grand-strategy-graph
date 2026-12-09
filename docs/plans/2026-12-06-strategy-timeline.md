@@ -305,6 +305,23 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
     It has an empty state for "no closed bets yet".
   - The bet modal shows the multiplier as a hint next to Estimate once there are at least 5 closed bets.
 - **Tests.** Fixtures with known answers, including notes with no schedule lines (T15 fallbacks) and killed bets.
+- **Done (2026-12-09)**, with these deviations:
+  - `src/core/stats.ts`: `computeStats(graph, logs)` and `betStat`. Each closed bet is measured against its **first
+    plan**: the estimate and the deadline on the "from" side of the first log line that names them, else the note's
+    values. "Hit" means it ended on or before that first deadline, so an extension doesn't turn a miss into a hit.
+    Reschedules are the moved, cascade and alone lines, less the undone ones.
+  - Bodies are read by `readScheduleLogs` (won, killed and extended bets only, in parallel; an unreadable note counts
+    as having no lines). The timeline already reads them for T15, so the panel shares that read: it is redone when the
+    graph changes, not on every open.
+  - The desktop **Stats** panel is in the timeline's toolbar only, not the graph's: the graph tab doesn't read bodies.
+    The phone sheet comes with T5.
+  - The charts are single-series bars in the accent colour (and a line for the trend, with a dashed 1× reference),
+    each mark with a tooltip and a table view under them. "How late" and the trend have their own empty states.
+  - The modal's hint (`multiplierHint`, from 5 closed bets) is loaded when the modal opens (`src/obsidian/stats-hint.ts`:
+    the graph from the metadata cache, logs through `cachedRead`). It's appended to the Estimate description, and a
+    failure only logs a warning.
+  - Tests: `tests/timeline/stats.test.ts` (7, known answers including T15 fallbacks, killed bets, an undone reschedule
+    and an unreadable note), and an e2e test of the panel on the timeline vault.
 
 ## Phase T7 — Release
 

@@ -3,6 +3,7 @@ import { ASSUMPTION_HOLDER_FOLDERS, pickFolders } from '../core/actions';
 import { ASSUMPTIONS_FOLDER } from '../core/constants';
 import { estimateFromDeadline, parseDuration } from '../core/duration';
 import { getFilesInFolders, type AssumptionFormData, type AssumptionRow, type BetFormData, type MilestoneFormData } from '../core/plan';
+import { loadMultiplierHint } from './stats-hint';
 import { today } from './today';
 
 export class FilePickerModal extends FuzzySuggestModal<TFile> {
@@ -147,9 +148,10 @@ export class BetModal extends Modal {
         });
       });
 
-    new Setting(contentEl)
+    const estimateDesc = 'How long it should take: 6w, 10d, 3m. Prefilled from the deadline.';
+    const estimateSetting = new Setting(contentEl)
       .setName('Estimate (optional)')
-      .setDesc('How long it should take: 6w, 10d, 3m. Prefilled from the deadline.')
+      .setDesc(estimateDesc)
       .addText((t) => {
         estimateText = t;
         t.setPlaceholder('6w').setValue(this.estimate).onChange((v) => {
@@ -157,6 +159,11 @@ export class BetModal extends Modal {
           this.estimateTouched = v.length > 0;
         });
       });
+
+    // Once there are enough closed bets, how long bets really take against their estimate (T6).
+    void loadMultiplierHint(this.app).then((hint) => {
+      if (hint) estimateSetting.setDesc(`${estimateDesc} ${hint}`);
+    });
 
     addFilePicker(this.app, contentEl, 'Serves', this.servesFiles, pickFolders('serves', 'bet'), '+ Add link');
     addFilePicker(this.app, contentEl, 'Ultimately serves (optional, a fixed point)', this.ultimatelyServesFiles, pickFolders('ultimately-serves', 'bet'), '+ Add fixed point');
