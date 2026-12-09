@@ -140,6 +140,11 @@ Release.
 - `src/ui/timeline-model.ts` is the pure geometry (unit-tested); `StrategyTimeline.tsx` draws it. Every schedule
   change is a `reschedule` intent previewed by `cascade` (the drag, the end handle, Reschedule…, the inspector), and
   the toast's Undo is `restore-schedule`. The note menu lives in `src/ui/note-menu.ts`, shared with the graph.
+- Bands are routes (a fixed point each, then "No route"), left → right is time, and rows are packed automatically.
+  A reschedule cascades to what follows (`cascade.ts`): it stops at won and killed bets, and milestones follow what they
+  need. It writes only `started`, `estimate` and a log line per moved bet; the toast's Undo writes them back. It never
+  moves a deadline and never writes the `.gsmap`. D19's layout rules are the graph's only: the timeline is laid out
+  from dates.
 - Its fixture is `tools/timeline-vault.ts` (`?vault=timeline`), not `test-vault/`; e2e is `tests/e2e/timeline.spec.ts`,
   and the phone's is the `timeline (T5)` block of `tests/e2e/phone.spec.ts`.
 - Phone (T5): its own pointer handler (one finger pans, two pinch time only, tap / double-tap / long-press). Bars drag

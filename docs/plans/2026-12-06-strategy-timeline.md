@@ -1,5 +1,5 @@
 ---
-status: In progress
+status: Implemented (release tag pending)
 ---
 
 # Strategy timeline: the graph laid out as a Gantt chart
@@ -359,6 +359,10 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
 3. CLAUDE.md: add a "Timeline view" section (bands, cascade, undo, what it never writes), and note that D19's layout
    rules apply to the graph only.
 
+- **Done in the repo (2026-12-09):** 2.2.0 in `manifest.json`, `package.json` and `package-lock.json`; CLAUDE.md has the
+  "Timeline view" section, including the note that D19 applies to the graph only. **Left to the user:** merge the PR,
+  then push the `2.2.0` tag from `main` (that publishes the release BRAT installs), and run the checks in step 2.
+
 **Routing:** T1, T2, T3, T6, T7 → Sonnet 5 · T4, T5 → Opus 5
 
 ---
@@ -412,6 +416,15 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
       panel, phone portrait.
   - Unverified (user, local): everything in Obsidian. That covers the view inside a real tab, the toggle remembered
     across restarts, a drag with a trackpad, the inspector's Started and Estimate rows, and the theme colours.
+  - **Phase T6 done** (statistics; deviations under "Done" in T6). Verification (cloud): typecheck, `npm test` (537
+    passed, 7 new in `tests/timeline/stats.test.ts`), build, an e2e test of the Stats panel. No golden diff.
+  - **Phase T5 done** (the phone; deviations under "Done" in T5). Verification (cloud): typecheck, `npm test`, build,
+    full e2e: 109 passed, 7 of them new in `tests/e2e/phone.spec.ts`. The 3 failures are the same `@visual` ones as
+    before (inspector, smells panel, and the phone portrait screenshot with no baseline). Timeline baselines refreshed
+    for the Stats button (deliberate).
+  - **Phase T7 prepared:** version 2.2.0 and the CLAUDE.md section. The tag is the user's to push after the merge.
+  - Unverified (user): everything in Obsidian, desktop and phone, including pinch and pan feel, Obsidian's edge swipes
+    over the timeline, and the modal's multiplier hint (it needs 5 closed bets).
 
 ## Decisions Log
 
