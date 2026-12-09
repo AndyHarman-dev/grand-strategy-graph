@@ -1287,6 +1287,7 @@ test.describe('smells panel and review walk (Phase 8)', () => {
       'Active on assumptions with no verify-by',
       'Active on falsified assumptions',
       'Past its deadline while active',
+      'Starts before what it follows ends', // B-4 started the day B-3 did
       'No serves chain to a fixed point',
       'Dormant, and no bet\'s next',
     ]);

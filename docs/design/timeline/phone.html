@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strategy timeline · phone</title>
+<style>
+/* VOICE: a working design spec, calm and exact, like the moodboard it extends.
+   IDEA: the desktop timeline, refitted to a phone by the D22 rules (peek card, sheets, long-press, Edit layout).
+   PICTURE: a live phone frame running the timeline over the moodboard's sample data, beside the scenarios.
+   COLOUR and TYPE: Obsidian's own tokens and system UI type, as the plugin uses; status colours from graph.css.
+   LAYOUT: phone left, scenarios right; below, the desktop → phone mapping and the open questions. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#eeeeee,#141414);--p:light-dark(#ffffff,#1e1e1e);--s:light-dark(#f6f6f6,#262626);
+  --b:light-dark(#dedede,#363636);--h:light-dark(#ececec,#2f2f2f);--tx:light-dark(#222222,#dadada);
+  --mu:light-dark(#5c5c5c,#a3a3a3);--fa:light-dark(#8c8c8c,#707070);--ac:light-dark(#7b4fe0,#8a5cf5);
+  --ok:light-dark(#0a9a43,#08b94e);--wait:light-dark(#b98a00,#e0ac00);--bad:light-dark(#d42a3f,#e93147);--info:light-dark(#0a64c8,#086ddd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--ac)}
+.band{padding:clamp(24px,4vw,48px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 10px;text-wrap:balance}
+h2{font-size:22px;margin:0 0 12px}
+.lede{color:var(--mu);max-width:70ch;margin:0}
+.main{display:grid;grid-template-columns:auto minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.wrap{overflow-x:auto;padding-bottom:6px}
+button{font:inherit;color:inherit}
+.seg{display:inline-flex;border:1px solid var(--b);border-radius:10px;overflow:hidden;background:var(--s)}
+.seg button{border:0;background:none;padding:8px 14px;min-height:40px;font-size:14px;cursor:pointer}
+.seg button.on{background:var(--ac);color:#fff}
+.scn{display:grid;gap:8px;margin-top:14px}
+.scn button{display:block;text-align:left;width:100%;background:var(--p);border:1px solid var(--b);border-radius:12px;padding:10px 14px;cursor:pointer;min-height:44px}
+.scn button:hover{border-color:var(--ac)}
+.scn b{display:block;font-size:15px}.scn span{color:var(--mu);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px;background:var(--p);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--b);vertical-align:top}
+th{font-size:13px;color:var(--mu);font-weight:600}
+.qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;counter-reset:q}
+.q{background:var(--p);border:1px solid var(--b);border-radius:12px;padding:14px 16px;counter-increment:q}
+.q h3{margin:0 0 6px;font-size:16px}.q h3::before{content:"P" counter(q) " · ";color:var(--ac)}
+.q p{margin:0;color:var(--mu);font-size:15px}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* ---------- phone frame ---------- */
+.phone{position:relative;overflow:hidden;background:var(--p);border:10px solid light-dark(#1b1b1b,#000);border-radius:46px;
+  box-shadow:0 20px 60px rgba(0,0,0,.25);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  --navh:64px;--top:130px;--side:8px}
+.phone.portrait{width:390px;max-width:100%;height:800px}
+.phone.landscape{width:844px;height:390px;--navh:48px;--top:40px;--side:40px}
+.sbar{position:absolute;inset:0 0 auto;height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:14px;font-weight:600}
+.landscape .sbar{display:none}
+.vhead{position:absolute;left:0;right:0;top:34px;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;border-bottom:1px solid var(--b);background:var(--p);z-index:3}
+.landscape .vhead{top:0;height:40px;padding-left:var(--side)}
+.vhead .t{flex:1;text-align:center;font-weight:600;font-size:15px}
+.ib{border:0;background:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;cursor:pointer;color:var(--mu)}
+.ib svg{width:20px;height:20px}
+.tbar{position:absolute;left:0;right:0;top:78px;height:52px;display:flex;gap:4px;padding:4px 8px;border-bottom:1px solid var(--b);background:var(--p);z-index:3;overflow-x:auto}
+.tb{flex:1 1 0;border:1px solid var(--b);background:var(--s);border-radius:10px;min-height:44px;padding:2px 2px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;line-height:13px;cursor:pointer;position:relative}
+.tb svg{width:16px;height:16px;flex:none}
+.tb.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+.tb .badge{position:absolute;top:2px;right:4px}.badge{background:var(--bad);color:#fff;border-radius:9px;font-size:11px;font-weight:700;padding:0 6px;line-height:17px}
+.landscape .tbar{top:40px;bottom:var(--navh);left:var(--side);right:auto;width:56px;height:auto;flex-direction:column;border-bottom:0;border-right:1px solid var(--b);padding:6px}
+.landscape .tb{flex:0 0 44px;padding:0}.landscape .tb .lb{display:none}
+.landscape .tb .badge{position:absolute;top:-3px;right:-5px}
+.stage{position:absolute;left:0;right:0;top:var(--top);bottom:0;touch-action:none;overflow:hidden;background:var(--p)}
+.landscape .stage{left:calc(var(--side) + 56px)}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.nav{position:absolute;left:0;right:0;bottom:0;height:var(--navh);background:var(--s);border-top:1px solid var(--b);display:flex;justify-content:space-around;align-items:flex-start;padding-top:8px;z-index:4;color:var(--mu)}
+.nav span{width:44px;height:30px;display:grid;place-items:center}.nav svg{width:20px;height:20px}
+.nav::after{content:"";position:absolute;bottom:7px;left:50%;width:120px;height:5px;margin-left:-60px;border-radius:3px;background:var(--tx);opacity:.8}
+.landscape .nav{padding-top:4px}.landscape .nav::after{bottom:4px}
+
+/* docked surfaces */
+.dock{position:absolute;left:var(--side);right:var(--side);bottom:calc(var(--navh) + 12px);z-index:5;background:var(--s);border:1px solid var(--b);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.28);padding:12px 14px}
+.dock:empty{display:none}
+.landscape .dock{left:auto;right:var(--side);top:52px;width:300px;overflow:auto}
+.dk{font-size:12px;color:var(--mu);display:flex;justify-content:space-between;gap:8px}
+.dt{font-size:17px;font-weight:700;line-height:22px;margin:4px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ds{font-size:13px;color:var(--mu)}
+.smell{color:var(--bad);font-size:13px;font-weight:600;margin-top:4px}
+.row{display:flex;gap:8px;margin-top:10px}
+.row>button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--b);background:var(--p);font-size:14px;cursor:pointer}
+.row>button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.row>button.sq{flex:0 0 48px}
+.prog{height:4px;border-radius:2px;background:var(--b);margin:6px 0}.prog i{display:block;height:100%;border-radius:2px;background:var(--ac)}
+.sw{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer;min-height:44px}
+.sw input{width:22px;height:22px;accent-color:var(--ac)}
+.toast{position:absolute;left:var(--side);right:var(--side);bottom:calc(var(--navh) + 12px);z-index:6;background:var(--tx);color:var(--p);border-radius:12px;padding:6px 6px 6px 14px;display:flex;align-items:center;gap:10px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.toast{cursor:pointer}.toast[hidden]{display:none}.toast span{flex:1}
+.toast button{background:none;border:0;color:inherit;font-weight:700;min-height:40px;padding:0 12px;cursor:pointer;text-decoration:underline}
+.dock:not(:empty)~.toast{bottom:auto;top:calc(var(--top) + 52px)}
+.landscape .toast{right:auto;width:360px;left:calc(var(--side) + 72px)}
+.landscape .dock:not(:empty)~.toast{top:auto;bottom:calc(var(--navh) + 12px)}
+
+/* modal sheets */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:8}
+.scrim[hidden],.sheet[hidden]{display:none}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:78%;z-index:9;background:var(--s);border-radius:20px 20px 0 0;display:flex;flex-direction:column;box-shadow:0 -12px 40px rgba(0,0,0,.4)}
+.portrait .sheet.short{max-height:62%}.landscape .sheet{left:auto;top:0;width:430px;max-height:none;border-radius:20px 0 0 20px;padding-right:var(--side)}
+.sh-h{position:relative;padding:8px 56px 10px 16px;border-bottom:1px solid var(--b);touch-action:none}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--fa);margin:0 auto 8px;opacity:.7}
+.landscape .grab{display:none}
+.sh-h h3{margin:2px 0 0;font-size:18px;line-height:23px}
+.sh-h .x{position:absolute;right:6px;top:10px}
+.sh-b{overflow:auto;overscroll-behavior:contain;padding:12px 16px;display:grid;gap:14px;align-content:start;flex:1}
+.sh-f{display:flex;gap:8px;padding:10px 16px calc(10px + 20px);border-top:1px solid var(--b)}
+.sh-f button{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--b);background:var(--p);font-size:15px;cursor:pointer}
+.sh-f .pri{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
+.lab{font-size:12px;color:var(--mu);margin-bottom:4px}
+.fld{background:var(--p);border:1px solid var(--b);border-radius:12px;padding:10px 12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.steps{display:flex;gap:6px;margin-top:8px}
+.steps button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--b);background:var(--s);font-size:15px;font-variant-numeric:tabular-nums;cursor:pointer}
+input[type=date]{font:inherit;font-size:16px;color:var(--tx);background:var(--s);border:1px solid var(--b);border-radius:10px;padding:8px 10px;min-height:44px;width:100%}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--b);background:var(--p);font-size:14px;cursor:pointer}
+.chip.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac);font-weight:600}
+.list{display:grid;border:1px solid var(--b);border-radius:12px;overflow:hidden;background:var(--p)}
+.list>*{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;border:0;border-bottom:1px solid var(--b);background:none;text-align:left;font-size:15px;width:100%}
+.list>*:last-child{border-bottom:0}
+.list>button{cursor:pointer}.list>button:disabled{color:var(--fa);cursor:default}
+.list .m{margin-left:auto;color:var(--mu);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.u{background:var(--wait)}.c{background:var(--ok)}.f{background:var(--bad)}
+.bad{color:var(--bad)}
+pre{margin:0;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:var(--mu)}
+details summary{cursor:pointer;color:var(--mu);font-size:14px;min-height:32px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--p);border:1px solid var(--b);border-radius:12px;padding:10px 12px}
+.tile .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.tile .k,.tile .s{font-size:12px;color:var(--mu)}
+.hb{display:grid;grid-template-columns:62px 1fr 34px;gap:8px;align-items:center;font-size:13px;margin:4px 0;font-variant-numeric:tabular-nums}
+.hb .tr{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--h)}
+.hb .on{background:var(--info)}.hb .lt{background:repeating-linear-gradient(45deg,var(--bad) 0 3px,color-mix(in srgb,var(--bad) 55%,transparent) 3px 6px)}
+.fig{position:relative;height:150px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:12px;color:var(--fa)}
+
+/* svg timeline */
+.ruler-bg{fill:var(--s)}.tmaj{stroke:var(--b)}.tmin{stroke:var(--b);opacity:.5}.wkend{fill:var(--fa);opacity:.06}
+.rt{fill:var(--tx);font-size:12px;font-weight:600}.rb{fill:var(--mu);font-size:11px}
+svg text{fill:var(--tx);font-size:12px}
+.fband{fill:var(--fa);fill-opacity:.05;stroke:var(--b);stroke-dasharray:4 3}.flab{fill:var(--mu);font-size:11px;font-weight:600}
+.fp rect{fill:color-mix(in srgb,var(--ac) 16%,var(--s));stroke:var(--ac)}.fp text{font-size:11px;font-weight:600}
+.hit{fill:transparent}
+.bar{--c:var(--fa)}.bar .body{fill:color-mix(in srgb,var(--c) 14%,var(--s));stroke:var(--c)}
+.bar .pg{fill:color-mix(in srgb,var(--c) 32%,var(--s))}
+.bar.active{--c:var(--ac)}.bar.active .body{stroke-width:2}.bar.won{--c:var(--ok)}.bar.killed{--c:var(--bad);opacity:.8}
+.bar.killed .tt{text-decoration:line-through}.bar.dormant{opacity:.75}.bar.dormant .body{stroke-dasharray:5 3}.bar.extended{--c:var(--info)}
+.bar.conflict .body{stroke:var(--bad);stroke-width:2}
+.bar .id{fill:var(--mu);font-size:10px}
+.ring{fill:none;stroke:var(--tx);stroke-width:2;stroke-dasharray:none}
+.oe{fill:url(#hw)}.od{fill:url(#hb)}
+.flag line{stroke:var(--tx);stroke-width:1.5}.flag path{fill:var(--tx)}
+.flag.old line{stroke:var(--fa);stroke-dasharray:2 2}.flag.old path{fill:var(--fa)}
+.ghost{fill:none;stroke:var(--fa);stroke-dasharray:3 3}
+.edge{fill:none;stroke:var(--mu);stroke-width:1.2}.edge.next{stroke-dasharray:2 3}.edge.bad{stroke:var(--bad);stroke-width:2;stroke-dasharray:5 3}
+.msg{stroke:var(--wait);stroke-dasharray:3 3;opacity:.75}.msdot{fill:var(--wait)}.msl{font-size:11px;font-weight:600}.flabbg{fill:var(--p);opacity:.92}.ms path{fill:color-mix(in srgb,var(--wait) 25%,var(--s));stroke:var(--wait);stroke-width:2}
+.as path{stroke-width:1.5;fill:var(--p)}.as.unverified path{stroke:var(--wait)}.as.confirmed path{stroke:var(--ok)}.as.falsified path{stroke:var(--bad)}
+.grip .gv{fill:var(--c)}.grip .gh{fill:transparent}
+.wb circle{fill:var(--bad)}.wb text{fill:#fff;font-size:10px;font-weight:700}
+.tl{stroke:var(--ac);stroke-width:1.5}.tp{fill:var(--ac)}.tpt{fill:#fff;font-size:10px;font-weight:700}
+@media(prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}.portrait .sheet.short{max-height:62%}.landscape .sheet{animation:left .18s ease-out}}
+@keyframes up{from{transform:translateY(30px);opacity:.4}}@keyframes left{from{transform:translateX(30px);opacity:.4}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--b)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mu);font-size:12px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band">
+  <h1>Strategy timeline on a phone</h1>
+  <p class="lede">The <a href="https://claude.ai/artifact/TFiW56eFvfsSu9gGMmcNue">timeline moodboard</a>, refitted to a phone by the phone rules in D22 (<a href="https://claude.ai/artifact/Sn2dSeQqzRggLQBVoAcMf8">Strategy Graph — Phone</a>). Drag pans, pinch zooms the calendar, tap shows a peek card, double-tap opens details and long-press opens actions. You can't Ctrl-drag on glass, so rescheduling goes through a sheet with a <b>Move alone</b> switch, or through drag once <b>Edit schedule</b> is on. The data is the moodboard's sample plus one more milestone (M-2), and today is 5 Dec 2026.</p>
+</section>
+
+<section class="band main" style="padding-top:0">
+  <div class="wrap">
+    <div class="phone portrait" id="phone">
+      <div class="sbar"><span>9:41</span><span>●●● 5G ▮</span></div>
+      <div class="vhead"><button class="ib" aria-label="Back"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4 6 10l6 6"/></svg></button><span class="t">Strategy</span><button class="ib" aria-label="View options"><svg viewBox="0 0 20 20" fill="currentColor"><circle cx="10" cy="4" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="10" cy="16" r="1.6"/></svg></button></div>
+      <div class="tbar" id="tbar"></div>
+      <div class="stage" id="stage"><svg id="tl"></svg></div>
+      <div class="dock" id="dock"></div>
+      <div class="toast" id="toast" hidden></div>
+      <div class="nav" aria-hidden="true"><span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h14M3 10h14M3 15h14"/></svg></span><span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/></svg></span><span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 4v12M4 10h12"/></svg></span><span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="12" height="12" rx="2"/></svg></span><span><svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg></span></div>
+      <div class="scrim" id="scrim" hidden></div>
+      <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"></div>
+    </div>
+  </div>
+  <div>
+    <div class="seg" id="orient"><button class="on" data-o="portrait">Portrait</button><button data-o="landscape">Landscape</button></div>
+    <div style="margin-top:8px;font-size:14px;color:var(--mu)">Milestones: <div class="seg" id="msmode"><button class="on" data-m="1">In the route header</button><button data-m="0">On their own row</button></div></div>
+    <div class="scn" id="scn">
+      <button data-s="peek"><b>Tap a bar → peek card</b><span>Shows kind, dates, the first smell, and Details · Open note · ⋯. The bar pans into the free area.</span></button>
+      <button data-s="details"><b>Double-tap → details sheet</b><span>Shows schedule, status, assumptions on the bar, relations and the log. It never opens the note.</span></button>
+      <button data-s="actions"><b>Long-press → actions sheet</b><span>Replaces the right-click menu. Finished bets only offer Details and Open note.</span></button>
+      <button data-s="resched"><b>Reschedule B-3 by +3 weeks</b><span>Replaces drag. The chain moves live behind the sheet, and <i>Move alone</i> stands in for Ctrl/⌘.</span></button>
+      <button data-s="alone"><b>Move B-3 alone → smell</b><span>Same sheet with Move alone on: B-4 now starts too early, and the sheet says so before you apply.</span></button>
+      <button data-s="edit"><b>Edit schedule → drag bars</b><span>Turned on from ⋯, as Edit layout is on the graph. Drag moves a bar, the end grip changes the estimate.</span></button>
+      <button data-s="smells"><b>Smells sheet</b><span>The toolbar shows the count. Tap a smell to jump to its bar.</span></button>
+      <button data-s="stats"><b>Stats sheet</b><span>The moodboard's panel, stacked for a narrow screen.</span></button>
+      <button data-s="walk"><b>Review walk</b><span>A docked card that pans each step's bar into view.</span></button>
+      <button data-s="reset"><b>Reset the demo</b><span>Restores the sample data and the Year zoom.</span></button>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <h2>What changes from the desktop timeline</h2>
+  <table class="stack">
+    <thead><tr><th>Desktop (moodboard)</th><th>Phone</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Drag a bar to reschedule</td><td>Use Reschedule… (from the peek card's ⋯, a long-press or details), or drag once Edit schedule is on</td><td>D22: one finger pans, and a node only drags in an edit mode</td></tr>
+      <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+drag (no cascade)</td><td>The <b>Move alone</b> switch in the sheet and in the edit bar</td><td>A phone has no modifier keys</td></tr>
+      <tr><td>Drag the right edge (estimate)</td><td>Estimate stepper in the sheet; end grip in Edit schedule</td><td>A 9 px handle is too small to hit; the grip's hit area is 28 px</td></tr>
+      <tr><td>Hover tooltip</td><td>Peek card</td><td>A phone has no hover</td></tr>
+      <tr><td>Ctrl+scroll, zoom chips</td><td>Pinch (calendar only, rows keep their height); a Zoom picker in the toolbar</td><td>Same presets, sized by how much time is on screen</td></tr>
+      <tr><td>Fixed points in a 190 px horizon column</td><td>A fixed-point chip in each route band's header</td><td>190 px is half a phone; D20 still holds the column on desktop</td></tr>
+      <tr><td>Milestones as ◆ on a row of their own</td><td>A ◆ in the route's header at its date, with a dashed guide line down through the band. The bars it needs end on the line, and the bars after it start from it</td><td>Saves a row per milestone and reads like a dated checkpoint on the route</td></tr>
+      <tr><td>"What the last drop would write" panel</td><td>A list of what moves in the sheet, plus a "What gets written" expander</td><td>You see it before you apply, not after</td></tr>
+      <tr><td>Smells panel, Stats panel</td><td>Modal sheets, opened from the toolbar</td><td>D22: smells and pickers are sheets</td></tr>
+      <tr><td>Route frames as bands</td><td>Same bands; the route label stays at the left edge while you pan</td><td>The start of a band is usually off-screen</td></tr>
+      <tr><td>Bar labels to the right of short bars</td><td>The same, and a long bar's label stays visible while you pan</td><td>Bars are wider than the screen at Quarter and below</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="band" style="padding-top:0">
+  <h2>Open questions for the phone</h2>
+  <div class="qs">
+    <div class="q"><h3>Sheet, drag, or both?</h3><p>Rescheduling from the sheet is precise and can't happen by accident. Drag in Edit schedule is faster for rough planning. Both are mocked; is the sheet enough on its own?</p></div>
+    <div class="q"><h3>Milestones in the route header</h3><p>Fixed points as header chips are settled. Milestones now sit in the header too, at their date. What should happen when a milestone needs bets from two routes: should it sit in its own route's header with a link to the other route, or appear in both?</p></div>
+    <div class="q"><h3>Default zoom</h3><p>The phone opens at Year, about 13 months on screen. Quarter shows bar detail but hides most of a route.</p></div>
+    <div class="q"><h3>Long-press in Edit schedule</h3><p>Many Gantt apps start a drag on long-press. Here a long-press always opens actions (D22), and drag starts on movement once Edit schedule is on. Should that stay?</p></div>
+  </div>
+  <p class="lede" style="margin-top:14px;font-size:15px">The moodboard's Q1–Q6 still apply. This mockup uses the moodboard's defaults: shift the whole chain, the deadline moves with the start, and assumptions show as markers.</p>
+</section>
+
+<script>
+{
+/* ---------- dates ---------- */
+const DAY = 86400000, D = (s) => Math.round(Date.parse(s + 'T00:00:00Z') / DAY);
+const iso = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], WD = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+const TODAY = D('2026-12-05');
+const ymd = (n) => { const d = new Date(n * DAY); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCDay()]; };
+const dayOf = (y, m, d = 1) => Math.round(Date.UTC(y, m, d) / DAY);
+const sd = (n) => { const [y, m, d] = ymd(n); return `${d} ${MON[m]}` + (y !== 2026 ? ` ${y}` : ''); };
+const dur = (n) => (n % 7 === 0 ? `${n / 7}w` : `${n}d`);
+const sdur = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + dur(Math.abs(n));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- sample model (same as the moodboard) ---------- */
+const SEED = [
+  { id: 'B-5', type: 'bet', title: 'Learn Portuguese to B1', status: 'won', start: D('2026-03-02'), est: 126, deadline: D('2026-08-01'), ended: D('2026-09-10'), frame: 'visa' },
+  { id: 'B-1', type: 'bet', title: 'Get a D7 visa', status: 'active', start: D('2026-07-05'), est: 119, deadline: D('2026-12-01'), frame: 'visa' },
+  { id: 'B-2', type: 'bet', title: 'Apply for a digital nomad visa', status: 'dormant', start: D('2027-01-11'), est: 84, deadline: D('2027-04-30'), frame: 'visa' },
+  { id: 'B-6', type: 'bet', title: 'Online ceramics course', status: 'killed', start: D('2026-04-01'), est: 56, deadline: D('2026-06-01'), ended: D('2026-05-12'), frame: 'studio' },
+  { id: 'B-3', type: 'bet', title: 'Sell pottery at weekend markets', status: 'active', start: D('2026-06-01'), est: 196, deadline: D('2027-01-15'), frame: 'studio' },
+  { id: 'B-7', type: 'bet', title: 'Part-time barista job', status: 'won', start: D('2026-09-01'), est: 63, deadline: D('2026-11-15'), ended: D('2026-10-28'), frame: 'studio' },
+  { id: 'B-4', type: 'bet', title: 'Save 20000 for kiln and lease', status: 'extended', start: D('2027-01-18'), est: 154, deadline: D('2027-07-01'), oldDeadline: D('2027-05-01'), frame: 'studio' },
+  { id: 'M-1', type: 'milestone', title: 'Studio lease signed', frame: 'studio' },
+  { id: 'M-2', type: 'milestone', title: 'Residence permit granted', frame: 'visa' },
+  { id: 'B-8', type: 'bet', title: 'Teach pottery workshops', status: 'dormant', start: D('2027-07-12'), est: 112, deadline: D('2027-11-30'), frame: 'studio' },
+];
+const DEPS = [['B-5','B-1','requires'],['B-1','B-2','next'],['B-3','B-4','requires'],['B-7','B-4','requires'],['B-4','M-1','requires'],['M-1','B-8','requires'],['B-1','M-2','requires']];
+const ASSUME = [
+  { id: 'A-1', host: 'B-1', title: 'D7 accepts freelance income', status: 'confirmed', verify: D('2026-09-20') },
+  { id: 'A-2', host: 'B-1', title: 'Rent in Lisbon stays under 1200', status: 'unverified', verify: D('2027-01-10') },
+  { id: 'A-3', host: 'B-3', title: 'Weekend market stalls are available', status: 'falsified', verify: D('2026-08-10') },
+  { id: 'A-7', host: 'B-8', title: 'Workshops can fill eight seats', status: 'unverified', verify: D('2027-09-01') },
+];
+const FPS = [{ id: 'FP-1', title: 'Live in Portugal', frame: 'visa', from: 'B-2' }, { id: 'FP-2', title: 'Own a profitable ceramics studio', frame: 'studio', from: 'B-8' }];
+const FRAMES = [{ id: 'visa', title: 'Visa route' }, { id: 'studio', title: 'Studio route' }];
+const STATUSES = ['active', 'dormant', 'extended', 'won', 'killed'];
+
+const idx = (ns) => Object.fromEntries(ns.map((n) => [n.id, n]));
+const locked = (n) => n.status === 'won' || n.status === 'killed';
+const startOf = (n, m) => { if (n.type !== 'milestone') return n.start; const p = DEPS.filter((d) => d[1] === n.id).map((d) => endOf(m[d[0]], m)); return p.length ? Math.max(...p) : TODAY; };
+const endOf = (n, m) => (n.type === 'milestone' ? startOf(n, m) : n.ended ?? n.start + n.est);
+const down = (id) => DEPS.filter((d) => d[0] === id).map((d) => d[1]);
+function topo(root) {
+  const reach = new Set(), st = [root];
+  while (st.length) for (const d of down(st.pop())) if (!reach.has(d)) { reach.add(d); st.push(d); }
+  const indeg = {}; for (const id of reach) indeg[id] = DEPS.filter((d) => d[1] === id && reach.has(d[0])).length;
+  const q = [...reach].filter((id) => !indeg[id]), out = [];
+  while (q.length) { const id = q.shift(); out.push(id); for (const d of down(id)) if (reach.has(d) && --indeg[d] === 0) q.push(d); }
+  return out;
+}
+/* a move (dd days) and/or estimate change (de days) of one bet, with or without the cascade */
+function plan(base, id, o) {
+  const ns = structuredClone(base), m = idx(ns), bm = idx(base), n = m[id];
+  n.start += o.dd; if (n.deadline) n.deadline += o.dd; n.est = Math.max(1, n.est + o.de);
+  const shift = o.dd + o.de;
+  if (!o.alone && shift) for (const k of topo(id)) {
+    const x = m[k]; if (x.type === 'milestone' || locked(x)) continue;
+    const d = o.cmode === 'shift' ? shift : Math.max(0, Math.max(...DEPS.filter((e) => e[1] === k).map((e) => endOf(m[e[0]], m))) - x.start);
+    if (d) { x.start += d; if (x.deadline) x.deadline += d; }
+  }
+  const moved = ns.filter((x) => x.type === 'milestone' ? startOf(x, m) !== startOf(bm[x.id], bm) : x.start !== bm[x.id].start || x.est !== bm[x.id].est).map((x) => x.id);
+  return { ns, moved };
+}
+function smells(ns) {
+  const m = idx(ns), out = [];
+  for (const [a, b] of DEPS) { const pb = m[b]; if (pb.type !== 'milestone' && !locked(pb) && startOf(pb, m) < endOf(m[a], m)) out.push({ id: b, kind: 'order', a, text: `${b} starts before ${a} ends (${sd(pb.start)} < ${sd(endOf(m[a], m))})` }); }
+  for (const n of ns) if (n.status === 'active' && n.deadline < TODAY) out.push({ id: n.id, text: `${n.id} is past its deadline (${sd(n.deadline)}) and still active` });
+  for (const a of ASSUME) if (a.status === 'unverified' && a.verify < TODAY) out.push({ id: a.host, text: `${a.id} is past verify-by and still unverified` });
+  return out;
+}
+function writes(base, ns, moved, cause, rootId) {
+  const bm = idx(base), m = idx(ns), L = [];
+  for (const id of moved) {
+    const n = m[id], p = bm[id];
+    if (n.type === 'milestone') { L.push(`# ${id}: date is derived → ${iso(startOf(n, m))} (nothing written)`); continue; }
+    L.push(`${id}  ${n.title}`);
+    if (n.start !== p.start) L.push(`  set started: ${iso(p.start)} → ${iso(n.start)}`);
+    if (n.est !== p.est) L.push(`  set estimate: ${dur(p.est)} → ${dur(n.est)}`);
+    if (n.deadline !== p.deadline) L.push(`  set deadline: ${iso(p.deadline)} → ${iso(n.deadline)}`);
+    L.push(`  log  - ${iso(TODAY)}: ${logLine(p, n, id === rootId ? cause : `cascade from ${rootId}`)}`);
+  }
+  return L.join('\n');
+}
+const logLine = (p, n, cause) => (n.start === p.start ? `estimate ${dur(p.est)} → ${dur(n.est)}` : `rescheduled ${sdur(n.start - p.start)}`) + ` (${cause})`;
+
+/* ---------- state ---------- */
+const PRESETS = [['Weeks', 21], ['Month', 45], ['Quarter', 120], ['Year', 400], ['3 years', 1095], ['10 years', 3650]];
+const S = { nodes: structuredClone(SEED), lanes: {}, left: 0, ppd: 1, sy: 0, sel: null, sheet: null, edit: false, alone: false, cmode: 'shift', walk: null, preview: null, undo: [], log: {}, toast: null, contentH: 0, msHead: true };
+const phone = document.getElementById('phone'), stage = document.getElementById('stage'), svg = document.getElementById('tl');
+const dock = document.getElementById('dock'), sheet = document.getElementById('sheet'), scrim = document.getElementById('scrim'), toastEl = document.getElementById('toast');
+const RUL = 44, HEAD = 28, ROW = 52, BH = 30, GAP = 10;
+const view = () => S.preview ? S.preview.ns : S.nodes;
+const inHead = (n) => S.msHead && n.type === 'milestone';
+
+function pack() {
+  const m = idx(S.nodes); S.lanes = {};
+  for (const f of FRAMES) {
+    const rows = [];
+    for (const n of S.nodes.filter((x) => x.frame === f.id && !inHead(x)).sort((a, b) => startOf(a, m) - startOf(b, m))) {
+      const s = startOf(n, m), e = Math.max(endOf(n, m), n.deadline ?? 0) + 6;
+      const pred = DEPS.find((d) => d[1] === n.id && d[2] === 'next');
+      let r = pred && S.lanes[pred[0]] !== undefined && rows[S.lanes[pred[0]]] <= s ? S.lanes[pred[0]] : rows.findIndex((end) => end <= s);
+      if (r === -1) { r = rows.length; rows.push(0); }
+      rows[r] = Math.max(rows[r] ?? 0, e); S.lanes[n.id] = r;
+    }
+  }
+}
+function bands(ns) {
+  const t = {}; let y = RUL + 8;
+  for (const f of FRAMES) { const rows = Math.max(0, ...ns.filter((n) => n.frame === f.id && !inHead(n)).map((n) => S.lanes[n.id] ?? 0)) + 1; t[f.id] = { y, h: HEAD + rows * ROW + 4 }; y += t[f.id].h + GAP; }
+  return { t, h: y };
+}
+const yOf = (n, t) => inHead(n) ? t[n.frame].y + 14 - BH / 2 : t[n.frame].y + HEAD + (S.lanes[n.id] ?? 0) * ROW + 6;
+const spanNow = () => stage.clientWidth / S.ppd;
+const presetIdx = () => PRESETS.reduce((bi, p, i) => (Math.abs(Math.log(p[1] / spanNow())) < Math.abs(Math.log(PRESETS[bi][1] / spanNow())) ? i : bi), 0);
+const snap = () => (spanNow() <= 200 ? 1 : spanNow() <= 800 ? 7 : 30);
+function setSpan(days, centre) { const W = stage.clientWidth, c = centre ?? S.left + spanNow() / 2; S.ppd = W / days; S.left = c - days / 2; }
+
+/* ---------- ruler ---------- */
+function units(kind, from, to) {
+  const out = []; let [y, m] = ymd(Math.floor(from));
+  if (kind === 'day') { for (let d = Math.floor(from); d <= to; d++) out.push(d); }
+  else if (kind === 'week') { let d = Math.floor(from); while (ymd(d)[3] !== 1) d--; for (; d <= to; d += 7) out.push(d); }
+  else if (kind === 'month' || kind === 'quarter') { const st = kind === 'month' ? 1 : 3; if (st === 3) m -= m % 3; for (let i = 0; ; i += st) { const d = dayOf(y, m + i); if (d > to) break; out.push(d); } }
+  else { const st = kind === 'year' ? 1 : 10; if (st === 10) y -= y % 10; for (let i = 0; ; i += st) { const d = dayOf(y + i, 0); if (d > to) break; out.push(d); } }
+  return out;
+}
+const spec = (p) => p >= 26 ? ['month', 'day'] : 7 * p >= 36 ? ['month', 'week'] : 30 * p >= 26 ? ['year', 'month'] : 91 * p >= 24 ? ['year', 'quarter'] : ['decade', 'year'];
+function label(kind, d, p) {
+  const [y, m, dd, wd] = ymd(d);
+  return kind === 'day' ? (p >= 40 ? `${WD[wd]} ${dd}` : `${dd}`) : kind === 'week' ? `${dd} ${MON[m]}` : kind === 'month' ? MON[m] : kind === 'quarter' ? `Q${m / 3 + 1}` : kind === 'year' ? `${y}` : `${y}s`;
+}
+
+/* ---------- draw ---------- */
+function draw() {
+  const W = stage.clientWidth, H = stage.clientHeight; if (!W) return;
+  const ns = view(), m = idx(ns), { t, h } = bands(ns);
+  S.contentH = h; S.sy = Math.max(0, Math.min(S.sy, Math.max(0, h - RUL - 60)));
+  const p = S.ppd, x = (d) => (d - S.left) * p, from = S.left - 1, to = S.left + W / p + 1, [top, bot] = spec(p);
+  const conf = new Set(smells(ns).filter((s) => s.kind === 'order').map((s) => s.id));
+  const badE = new Set(smells(ns).filter((s) => s.kind === 'order').map((s) => s.a + '>' + s.id));
+  let o = `<defs><pattern id="hb" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(233,49,71,.18)"/><line x1="0" y1="0" x2="0" y2="6" stroke="#e93147" stroke-width="2.5"/></pattern><pattern id="hw" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(135)"><rect width="6" height="6" fill="rgba(224,172,0,.14)"/><line x1="0" y1="0" x2="0" y2="6" stroke="#e0ac00" stroke-width="2"/></pattern><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>`;
+  if (bot === 'day') for (const d of units('day', from, to)) if (ymd(d)[3] % 6 === 0) o += `<rect class="wkend" x="${x(d)}" y="${RUL}" width="${p}" height="${H}"/>`;
+  const bots = units(bot, from - 400, to), tops = units(top, from - 4000, to);
+  for (const d of bots) o += `<line class="tmin" x1="${x(d)}" x2="${x(d)}" y1="${RUL}" y2="${H}"/>`;
+  for (const d of tops) o += `<line class="tmaj" x1="${x(d)}" x2="${x(d)}" y1="${RUL}" y2="${H}"/>`;
+  o += `<g transform="translate(0,${-S.sy})">`;
+  for (const f of FRAMES) {
+    const b = t[f.id]; o += `<rect class="fband" x="4" y="${b.y}" width="${W - 8}" height="${b.h}" rx="8"/>`;
+    for (const n of ns) if (n.frame === f.id && inHead(n)) { const mx = x(startOf(n, m)); o += `<line class="msg" x1="${mx}" x2="${mx}" y1="${b.y + 22}" y2="${b.y + b.h}"/>`; }
+  }
+  if (S.preview) for (const id of S.preview.moved) { const n = idx(S.preview.base)[id]; if (n.type !== 'milestone') o += `<rect class="ghost" x="${x(n.start)}" y="${yOf(n, t)}" width="${n.est * p}" height="${BH}" rx="6"/>`; }
+  for (const [a, b, k] of DEPS) {
+    const pa = m[a], pb = m[b];
+    if ((inHead(pa) && pb.frame === pa.frame) || (inHead(pb) && pa.frame === pb.frame)) {
+      const ms = inHead(pa) ? pa : pb, other = ms === pa ? pb : pa, gx = x(startOf(ms, m)), oy = yOf(other, t) + BH / 2;
+      const ox = ms === pa ? x(startOf(pb, m)) : x(endOf(pa, m));
+      o += `<circle cx="${gx}" cy="${oy}" r="3" class="msdot"/>`;
+      if (Math.abs(ox - gx) > 2) o += ms === pa ? `<path class="edge ${k}" d="M${gx},${oy} H${ox}" style="color:var(--mu)" marker-end="url(#ar)"/>` : `<path class="edge ${k}" d="M${ox},${oy} H${gx}"/>`;
+      continue;
+    }
+    const x1 = x(endOf(pa, m)) + (pa.type === 'milestone' ? 11 : 0), y1 = yOf(pa, t) + BH / 2, x2 = x(startOf(pb, m)) - (pb.type === 'milestone' ? 11 : 0), y2 = yOf(pb, t) + BH / 2;
+    const d = x2 - x1 > 20 ? `M${x1},${y1} H${x1 + 10} V${y2} H${x2}` : `M${x1},${y1} h8 v${(BH / 2 + 6) * (y2 >= y1 ? 1 : -1)} H${x2 - 8} V${y2} H${x2}`;
+    o += `<path class="edge ${k}${badE.has(a + '>' + b) ? ' bad' : ''}" d="${d}" style="color:var(--mu)" marker-end="url(#ar)"/>`;
+  }
+  for (const n of ns) {
+    const y = yOf(n, t);
+    if (inHead(n)) continue;
+    if (n.type === 'milestone') {
+      const mx = x(startOf(n, m)), cy = y + BH / 2;
+      o += `<g class="ms" data-id="${n.id}"><circle class="hit" cx="${mx}" cy="${cy}" r="22"/>${S.sel === n.id ? `<path class="ring" d="M${mx},${cy - 16} l16,16 l-16,16 l-16,-16 z"/>` : ''}<path d="M${mx},${cy - 11} l11,11 l-11,11 l-11,-11 z"/><text class="id" x="${mx + 16}" y="${cy - 2}" style="fill:var(--mu);font-size:10px">${n.id}</text><text x="${mx + 16}" y="${cy + 11}">${esc(n.title)}</text></g>`;
+    } else o += bar(n, x, y, W, conf.has(n.id));
+  }
+  for (const a of ASSUME) { const hy = yOf(m[a.host], t), ax = x(a.verify); o += `<g class="as ${a.status}" data-a="${a.id}"><circle class="hit" cx="${ax}" cy="${hy}" r="15"/>${S.sel === a.id ? `<circle class="ring" cx="${ax}" cy="${hy}" r="11"/>` : ''}<path d="M${ax},${hy - 7} l7,7 l-7,7 l-7,-7 z"/></g>`; }
+  for (const f of FRAMES) {
+    const b = t[f.id], cy = b.y + 14, fp = FPS.find((q) => q.frame === f.id), lab = `→ ${fp.id} ${fp.title}`;
+    const ms = ns.filter((n) => n.frame === f.id && inHead(n)).map((n) => ({ n, mx: x(startOf(n, m)) })).sort((a, c) => a.mx - c.mx);
+    const lastM = Math.max(-1e9, ...ms.map((q) => q.mx).filter((v) => v < W - 150)), avail = Math.min(W - 120, W - 10 - Math.max(0, lastM + 50) - 18);
+    const maxc = Math.max(6, Math.floor(avail / 6.3)), txt = lab.length > maxc ? (maxc <= 8 ? `→ ${fp.id}` : lab.slice(0, maxc - 1) + '…') : lab, w = txt.length * 6.3 + 18, fpX = W - w - 10, labEnd = f.title.length * 6.4 + 26;
+    ms.forEach(({ n, mx }, i) => {
+      const room = Math.min(i + 1 < ms.length ? ms[i + 1].mx - 14 : 1e9, fpX - 6) - (mx + 12);
+      const roomL = mx - 12 - Math.max(labEnd, i ? ms[i - 1].mx + 14 : 0);
+      let l = `${n.id} ${n.title}`, left = false;
+      if (mx + 8 > fpX || mx < labEnd - 8) l = '';
+      if (l && l.length * 6.3 > room && roomL > room) { left = true; if (l.length * 6.3 > roomL) l = roomL < 24 ? '' : roomL < 60 ? n.id : l.slice(0, Math.floor(roomL / 6.3) - 1) + '…'; }
+      else if (l && l.length * 6.3 > room) l = room < 24 ? '' : room < 60 ? n.id : l.slice(0, Math.floor(room / 6.3) - 1) + '…';
+      o += `<g class="ms" data-id="${n.id}"><circle class="hit" cx="${mx}" cy="${cy}" r="18"/>${S.sel === n.id ? `<path class="ring" d="M${mx},${cy - 13} l13,13 l-13,13 l-13,-13 z"/>` : ''}<path d="M${mx},${cy - 8} l8,8 l-8,8 l-8,-8 z"/>${l ? `<text class="msl" x="${left ? mx - 12 : mx + 12}" y="${cy + 4}" text-anchor="${left ? 'end' : 'start'}">${esc(l)}</text>` : ''}</g>`;
+    });
+    o += `<rect class="flabbg" x="6" y="${b.y + 4}" width="${f.title.length * 6.4 + 14}" height="20" rx="6"/><text class="flab" x="12" y="${b.y + 18}">${esc(f.title)}</text>`;
+    o += `<g class="fp" data-fp="${fp.id}"><rect x="${fpX}" y="${b.y + 4}" width="${w}" height="20" rx="10"/><text x="${fpX + 10}" y="${b.y + 18}">${esc(txt)}</text></g>`;
+  }
+  o += '</g>';
+  const tx = x(TODAY);
+  o += `<line class="tl" x1="${tx}" x2="${tx}" y1="${RUL}" y2="${H}"/>`;
+  o += `<rect class="ruler-bg" x="0" y="0" width="${W}" height="${RUL}"/>`;
+  for (const d of bots) { const bx = x(d), w = (bot === 'day' ? 1 : bot === 'week' ? 7 : bot === 'month' ? 30 : bot === 'quarter' ? 91 : 365) * p; o += `<line class="tmin" x1="${bx}" x2="${bx}" y1="24" y2="${RUL}"/>`; if (w > 18) o += `<text class="rb" x="${bx + 4}" y="${RUL - 7}">${label(bot, d, p)}</text>`; }
+  tops.forEach((d, i) => { const tx0 = x(d), nx = tops[i + 1] !== undefined ? x(tops[i + 1]) : W + 999, [yy, mm] = ymd(d); const lab = top === 'month' ? `${MON[mm]} ${yy}` : top === 'year' ? `${yy}` : `${yy}–${yy + 9}`; o += `<line class="tmaj" x1="${tx0}" x2="${tx0}" y1="0" y2="${RUL}"/>`; const lx = Math.min(Math.max(tx0, 0) + 6, nx - lab.length * 7.4 - 6); if (lx > tx0 - 1 || nx > 60) o += `<text class="rt" x="${lx}" y="17">${lab}</text>`; });
+  o += `<line class="tmaj" x1="0" x2="${W}" y1="${RUL}" y2="${RUL}"/><rect class="tp" x="${tx - 21}" y="${RUL - 9}" width="42" height="16" rx="8"/><text class="tpt" x="${tx - 14}" y="${RUL + 3}">today</text>`;
+  svg.innerHTML = o;
+}
+function bar(n, x, y, W, conf) {
+  const s = n.start, pe = s + n.est, ae = n.ended ?? (n.status === 'active' ? Math.max(pe, TODAY) : pe);
+  const x0 = x(s), xp = x(pe), xe = x(ae), w = Math.max(xe - x0, 6), dl = n.deadline ?? Infinity;
+  let g = `<g class="bar ${n.status}${locked(n) ? ' locked' : ''}${conf ? ' conflict' : ''}" data-id="${n.id}"><rect class="hit" x="${x0 - 4}" y="${y - 10}" width="${w + 8}" height="${BH + 20}"/>`;
+  if (S.sel === n.id) g += `<rect class="ring" x="${x0 - 4}" y="${y - 4}" width="${w + 8}" height="${BH + 8}" rx="9"/>`;
+  g += `<rect class="body" x="${x0}" y="${y}" width="${w}" height="${BH}" rx="6"/>`;
+  if (n.status === 'active' && TODAY > s) g += `<rect class="pg" x="${x0 + 1}" y="${y + 1}" width="${Math.max(0, Math.min(x(Math.min(TODAY, pe)), xe) - x0 - 2)}" height="${BH - 2}" rx="5"/>`;
+  if (ae > pe) { const me = Math.min(ae, dl); if (me > pe) g += `<rect class="oe" x="${xp}" y="${y + 1}" width="${x(me) - xp}" height="${BH - 2}"/>`; if (ae > dl) g += `<rect class="od" x="${x(Math.max(dl, pe))}" y="${y + 1}" width="${xe - x(Math.max(dl, pe))}" height="${BH - 2}"/>`; }
+  const flag = (d, old) => { const fx = x(d); return `<g class="flag${old ? ' old' : ''}"><line x1="${fx}" x2="${fx}" y1="${y - 8}" y2="${y + BH + 2}"/><path d="M${fx},${y - 8} l8,3 l-8,3 z"/></g>`; };
+  if (n.oldDeadline) g += flag(n.oldDeadline, true);
+  if (n.deadline) g += flag(n.deadline, false);
+  const inside = w > 80, lx = inside ? Math.max(x0 + 8, Math.min(Math.max(x0 + 8, 8), xe - 140)) : Math.max(xe, n.deadline ? x(n.deadline) + 8 : -1e9) + 6;
+  let tt = n.title; const room = inside ? xe - lx - 8 : W - lx - 6; if (tt.length * 6.5 > room) tt = tt.slice(0, Math.max(3, Math.floor(room / 6.5) - 1)) + '…';
+  g += `<text class="id" x="${lx}" y="${y + 12}">${n.id}${n.status !== 'active' ? ' · ' + n.status : ''}</text><text class="tt" x="${lx}" y="${y + 25}">${esc(tt)}</text>`;
+  if (conf) g += `<g class="wb"><circle cx="${x0}" cy="${y}" r="7"/><text x="${x0 - 2.5}" y="${y + 3.5}">!</text></g>`;
+  if (S.edit && !locked(n)) g += `<g class="grip" data-grip="${n.id}"><rect class="gh" x="${x0 + w - 16}" y="${y - 8}" width="30" height="${BH + 16}"/><rect class="gv" x="${x0 + w - 6}" y="${y + 7}" width="4" height="${BH - 14}" rx="2"/></g>`;
+  return g + '</g>';
+}
+
+/* ---------- pan into the free area ---------- */
+function reveal(id, mode) {
+  const ns = view(), m = idx(ns), { t } = bands(ns), W = stage.clientWidth, H = stage.clientHeight;
+  const a = ASSUME.find((q) => q.id === id), n = a ? m[a.host] : m[id]; if (!n) return;
+  const sr = stage.getBoundingClientRect(), dr = dock.getBoundingClientRect(), land = phone.classList.contains('landscape');
+  let bottom = H - 76, right = W - 12;
+  if (dock.childElementCount) { if (land) right = dr.left - sr.left - 12; else bottom = dr.top - sr.top - 12; }
+  if (mode === 'top') bottom = H * 0.22;
+  const y = yOf(n, t) - S.sy, x0 = ((a ? a.verify : startOf(n, m)) - S.left) * S.ppd;
+  if (mode === 'top') S.sy += y - (RUL + 12);
+  else if (y < RUL + 10) S.sy += y - RUL - 10; else if (y + BH > bottom) S.sy += y + BH - bottom;
+  if (x0 < 16 || x0 > right - 80) S.left = (a ? a.verify : startOf(n, m)) - Math.min(40, right / 4) / S.ppd;
+  S.sy = Math.max(0, S.sy);
+}
+
+/* ---------- toolbar, dock, toast ---------- */
+const IC = {
+  today: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3"/><circle cx="8" cy="10" r="1.3" fill="currentColor"/></svg>',
+  zoom: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 8h13M4 5.5 1.5 8 4 10.5M12 5.5 14.5 8 12 10.5"/></svg>',
+  smells: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2 15 14H1z"/><path d="M8 6.5v3.5M8 12v.5"/></svg>',
+  stats: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 14h12M4 12V8M8 12V4M12 12V6.5"/></svg>',
+  walk: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="3" cy="12" r="1.6"/><circle cx="13" cy="4" r="1.6"/><path d="M4.5 11 C9 11 7 5 11.5 5"/></svg>',
+  more: '<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg>',
+};
+function renderTbar() {
+  const n = smells(S.nodes).length, z = PRESETS[presetIdx()][0];
+  const b = [['today', 'Today'], ['zoom', z], ['smells', 'Smells', n], ['stats', 'Stats'], ['walk', 'Walk'], ['more', 'More']];
+  document.getElementById('tbar').innerHTML = b.map(([k, l, c]) => `<button class="tb${(k === 'walk' && S.walk !== null) || (k === 'more' && S.edit) ? ' on' : ''}" data-act="${k}" aria-label="${k === 'zoom' ? 'Zoom: ' + l : l}">${IC[k]}<span class="lb">${l}</span>${c ? `<span class="badge">${c}</span>` : ''}</button>`).join('');
+}
+const walkSteps = () => S.nodes.filter((n) => n.type === 'bet' && !locked(n)).sort((a, b) => a.start - b.start).map((n) => n.id);
+function kindLine(id) {
+  const m = idx(S.nodes), a = ASSUME.find((q) => q.id === id), fp = FPS.find((q) => q.id === id), n = m[id];
+  if (a) return [`Assumption · ${a.id} · ${a.status}`, a.title, `On ${a.host} · verify by ${sd(a.verify)}`];
+  if (fp) return [`Fixed point · ${fp.id} · no date`, fp.title, `Served by ${fp.from} (${m[fp.from].title})`];
+  if (n.type === 'milestone') { const pre = DEPS.filter((d) => d[1] === id).map((d) => d[0]); return [`Milestone · ${id}`, n.title, `Date ${sd(startOf(n, m))}, derived from ${pre.join(', ')}`]; }
+  const late = n.status === 'active' && n.deadline < TODAY;
+  return [`Bet · ${id} · ${n.status}`, n.title, (n.ended ? `${sd(n.start)} → ended ${sd(n.ended)}` : `${sd(n.start)} → ${sd(n.start + n.est)} · est. ${dur(n.est)}`) + ` · deadline <span class="${late ? 'bad' : ''}">${sd(n.deadline)}${late ? ` (${TODAY - n.deadline}d late)` : ''}</span>`];
+}
+function renderDock() {
+  let h = '';
+  if (S.edit) {
+    const hint = S.drag ? `${sdur(S.drag.dd || S.drag.de)} ${S.drag.kind === 'resize' ? 'estimate' : ''} · ${S.alone ? 'moving alone' : `moves ${Math.max(0, S.preview ? S.preview.moved.length - 1 : 0)} other note(s)`}` : 'Drag a bar to move it. Drag its end grip to change the estimate.';
+    h = `<div class="dk"><span>Editing schedule</span><span>cascade: ${S.cmode === 'shift' ? 'shift chain' : 'push on overlap'}</span></div><div class="ds" style="margin:4px 0 0">${hint}</div><div class="row" style="align-items:center"><label class="sw" style="flex:1"><input type="checkbox" data-act="edit-alone" ${S.alone ? 'checked' : ''}> Move alone</label><button class="pri" data-act="edit-done" style="flex:0 0 96px">Done</button></div>`;
+  } else if (S.walk !== null) {
+    const st = walkSteps(), id = st[S.walk], n = idx(S.nodes)[id], as = ASSUME.filter((a) => a.host === id), nx = st[S.walk + 1];
+    h = `<div class="dk"><span>Review walk · step ${S.walk + 1} of ${st.length}</span><span>${esc(FRAMES.find((f) => f.id === n.frame).title)}</span></div><div class="prog"><i style="width:${((S.walk + 1) / st.length) * 100}%"></i></div><div class="dt">${esc(n.title)}</div>`
+      + (as.length ? as.map((a) => `<div class="ds"><span class="dot ${a.status[0]}" style="display:inline-block;margin-right:6px"></span>${a.id} ${esc(a.title)}</div>`).join('') : '<div class="ds">No assumptions on this bet.</div>')
+      + `<div class="row"><button data-act="walk-prev" ${S.walk ? '' : 'disabled'}>Previous</button><button data-act="details" data-id="${id}">Details</button><button class="pri" data-act="${nx ? 'walk-next' : 'walk-end'}">${nx ? `Next: ${nx}` : 'Finish'}</button></div>`;
+  } else if (S.sel) {
+    const [k, title, sub] = kindLine(S.sel), first = smells(S.nodes).find((s) => s.id === S.sel);
+    h = `<div class="dk"><span>${k}</span></div><div class="dt" data-act="details" data-id="${S.sel}">${esc(title)}</div><div class="ds">${sub}</div>${first ? `<div class="smell">⚠ ${esc(first.text)}</div>` : ''}<div class="row"><button data-act="details" data-id="${S.sel}">Details</button><button data-act="open" data-id="${S.sel}">Open note</button><button class="sq" data-act="actions" data-id="${S.sel}" aria-label="Actions">⋯</button></div>`;
+  }
+  dock.innerHTML = h;
+}
+let toastT;
+function toast(text, undo) {
+  S.toast = { text, undo }; clearTimeout(toastT); toastT = setTimeout(() => { S.toast = null; renderToast(); }, 6000); renderToast();
+}
+function renderToast() {
+  toastEl.hidden = !S.toast; toastEl.title = 'Tap to dismiss';
+  if (S.toast) toastEl.innerHTML = `<span>${esc(S.toast.text)}</span>${S.toast.undo ? '<button data-act="undo">Undo</button>' : ''}`;
+}
+
+/* ---------- sheets ---------- */
+function open(kind, data = {}) { S.sheet = { kind, ...data }; if (kind === 'resched') { S.sy0 = S.sy; preview(); reveal(data.id, 'top'); } renderSheet(); render(); }
+function closeSheet() { if (S.sheet?.kind === 'resched' && S.sy0 !== undefined) S.sy = S.sy0; S.sheet = null; S.preview = null; renderSheet(); render(); }
+function preview() { const s = S.sheet; const r = plan(S.nodes, s.id, s); S.preview = { ...r, base: S.nodes }; }
+function head(k, title) { return `<div class="sh-h" data-grab><div class="grab"></div><div class="dk">${k}</div><h3>${esc(title)}</h3><button class="ib x" data-act="close" aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>`; }
+function renderSheet() {
+  const s = S.sheet; scrim.hidden = sheet.hidden = !s; sheet.classList.toggle('short', !!s && s.kind === 'resched'); if (!s) { sheet.innerHTML = ''; return; }
+  const m = idx(S.nodes), n = m[s.id];
+  let h = '';
+  if (s.kind === 'details') {
+    const [k, title, sub] = kindLine(s.id), a = ASSUME.find((q) => q.id === s.id);
+    h = head(k, title) + '<div class="sh-b">';
+    if (n && n.type === 'bet') {
+      const as = ASSUME.filter((q) => q.host === s.id), el = Math.max(0, Math.min(TODAY, n.ended ?? TODAY) - n.start);
+      h += `<div class="fld"><div class="lab">Schedule</div><div class="pair"><div><div class="lab">Started</div><b>${sd(n.start)}</b></div><div><div class="lab">Deadline</div><b>${sd(n.deadline)}</b></div></div><div class="pair" style="margin-top:8px"><div><div class="lab">Estimate</div><b>${dur(n.est)}</b> → ${sd(n.start + n.est)}</div><div><div class="lab">${n.ended ? 'Ended' : 'Elapsed'}</div><b>${n.ended ? sd(n.ended) : dur(el)}</b>${n.ended ? '' : ` · ×${(el / n.est).toFixed(2)}`}</div></div></div>`;
+      h += `<div><div class="lab">Status</div><div class="chips">${STATUSES.map((v) => `<button class="chip${n.status === v ? ' on' : ''}" data-act="status" data-id="${s.id}" data-v="${v}">${v}</button>`).join('')}</div></div>`;
+      h += `<div><div class="lab">Assumptions on this bar</div><div class="list">${as.length ? as.map((q) => `<button data-act="sel" data-id="${q.id}"><span class="dot ${q.status[0]}"></span>${q.id} ${esc(q.title)}<span class="m">${sd(q.verify)}</span></button>`).join('') : '<div class="ds">None</div>'}</div></div>`;
+      const rel = [...DEPS.filter((d) => d[1] === s.id).map((d) => [d[2], d[0]]), ...DEPS.filter((d) => d[0] === s.id).map((d) => [d[2] === 'next' ? 'sequel' : 'needed by', d[1]]), ...FPS.filter((f) => f.from === s.id).map((f) => ['serves', f.id])];
+      h += `<div><div class="lab">Relations</div><div class="list">${rel.map(([r, id]) => `<button data-act="sel" data-id="${id}"><span class="m" style="margin:0;min-width:70px">${r}</span>${id} ${esc((m[id] || FPS.find((f) => f.id === id)).title)}</button>`).join('')}</div></div>`;
+      h += `<div><div class="lab">Log</div><pre>- ${iso(n.start)}: created (estimate ${dur(SEED.find((x) => x.id === s.id).est)}, deadline ${iso(SEED.find((x) => x.id === s.id).deadline)})${(S.log[s.id] || []).map((l) => '\n- ' + l).join('')}</pre></div>`;
+      h += `</div><div class="sh-f"><button data-act="open" data-id="${s.id}">Open note</button>${locked(n) ? '' : `<button class="pri" data-act="resched" data-id="${s.id}">Reschedule…</button>`}</div>`;
+    } else h += `<div class="fld">${sub}</div>${a ? `<div class="ds">Assumptions get no bar. They show as a ◇ on the host's bar at verify-by. Their "How I'd know it's false" section edits here as in the inspector.</div>` : ''}</div><div class="sh-f"><button data-act="open" data-id="${s.id}">Open note</button></div>`;
+  } else if (s.kind === 'actions') {
+    const [k, title] = kindLine(s.id), lk = n && n.type === 'bet' && locked(n), bet = n && n.type === 'bet';
+    h = head(k, title) + `<div class="sh-b"><div class="list"><button data-act="details" data-id="${s.id}">Details</button>${bet && !lk ? `<button data-act="resched" data-id="${s.id}">Reschedule…</button><button data-act="alone" data-id="${s.id}">Move alone…<span class="m">no cascade</span></button><button data-act="status" data-id="${s.id}" data-v="won">Mark won</button><button data-act="status" data-id="${s.id}" data-v="killed">Kill</button>` : ''}<button data-act="open" data-id="${s.id}">Open note</button></div>${lk ? '<div class="ds">Finished bets are history, so they can\'t be rescheduled.</div>' : ''}</div>`;
+  } else if (s.kind === 'resched') {
+    const pv = S.preview, pm = idx(pv.ns), me = pm[s.id], before = smells(S.nodes).map((x) => x.text), added = smells(pv.ns).filter((x) => !before.includes(x.text));
+    const others = pv.moved.filter((id) => id !== s.id);
+    h = head(`Reschedule · ${s.id}`, n.title) + `<div class="sh-b">`
+      + `<div class="fld"><div class="lab">Move the start by</div><div class="big">${sdur(s.dd)}</div><div class="ds">Starts ${sd(n.start)}${s.dd ? ` → <b>${sd(me.start)}</b>` : ''} · deadline ${sd(me.deadline)}</div><div class="steps">${[-7, -1, 1, 7].map((v) => `<button data-act="rs-dd" data-v="${v}">${v > 0 ? '+' : '−'}${dur(Math.abs(v))}</button>`).join('')}</div><div style="margin-top:8px"><div class="lab">Or pick the start date</div><input type="date" data-act="rs-date" value="${iso(me.start)}"></div></div>`
+      + `<div class="fld"><div class="lab">Estimate</div><div class="pair" style="align-items:center"><div><span class="big" style="font-size:20px">${dur(me.est)}</span><div class="ds">ends ${sd(me.start + me.est)}</div></div><div class="steps" style="margin:0">${[-7, 7].map((v) => `<button data-act="rs-de" data-v="${v}">${v > 0 ? '+' : '−'}1w</button>`).join('')}</div></div></div>`
+      + `<div><div class="lab">What else moves</div><div class="seg" style="width:100%"><button style="flex:1" class="${s.alone ? '' : 'on'}" data-act="rs-alone" data-v="0">Move the chain</button><button style="flex:1" class="${s.alone ? 'on' : ''}" data-act="rs-alone" data-v="1">Move alone</button></div>`
+      + (s.alone ? '<div class="note" style="margin-top:4px">Same as Ctrl/⌘+drag on desktop.</div>' : `<div class="chips" style="margin-top:8px"><button class="chip${s.cmode === 'shift' ? ' on' : ''}" data-act="rs-cmode" data-v="shift">Shift chain</button><button class="chip${s.cmode === 'push' ? ' on' : ''}" data-act="rs-cmode" data-v="push">Push on overlap</button></div>`) + '</div>'
+      + `<div><div class="lab">${others.length ? `Also moves (${others.length})` : 'Nothing else moves'}</div>${others.length ? `<div class="list">${others.map((id) => { const x = pm[id], b = idx(S.nodes)[id]; return `<div><b style="min-width:36px">${id}</b>${esc(x.title)}<span class="m">${x.type === 'milestone' ? `→ ${sd(startOf(x, pm))}` : sdur(x.start - b.start)}</span></div>`; }).join('')}</div>` : ''}</div>`
+      + (added.length ? `<div>${added.map((x) => `<div class="smell">⚠ New smell: ${esc(x.text)}</div>`).join('')}</div>` : '')
+      + `<details><summary>What gets written</summary><pre>${esc(pv.moved.length ? writes(S.nodes, pv.ns, pv.moved, s.alone ? 'moved alone' : s.dd ? 'moved' : 'estimate changed', s.id) : 'Nothing yet.')}</pre></details>`
+      + `</div><div class="sh-f"><button data-act="close">Cancel</button><button class="pri" data-act="apply" ${pv.moved.length ? '' : 'disabled'}>Apply · ${pv.moved.filter((id) => pm[id].type !== 'milestone').length} note(s)</button></div>`;
+  } else if (s.kind === 'smells') {
+    const L = smells(S.nodes);
+    h = head('Timeline smells', `${L.length} to look at`) + `<div class="sh-b"><div class="list">${L.map((x) => `<button data-act="sel" data-id="${x.id}"><span class="bad">⚠</span>${esc(x.text)}<span class="m">›</span></button>`).join('') || '<div>None</div>'}</div></div>`;
+  } else if (s.kind === 'zoom') {
+    const cur = presetIdx();
+    h = head('Zoom', 'How much time is on screen') + `<div class="sh-b"><div class="list">${PRESETS.map(([l, d], i) => `<button data-act="preset" data-v="${i}">${i === cur ? '✓ ' : ''}${l}<span class="m">${d < 60 ? d + ' days' : d < 800 ? Math.round(d / 30) + ' months' : Math.round(d / 365) + ' years'}</span></button>`).join('')}</div><div class="ds">Pinch with two fingers for anything in between. Pinching zooms only the calendar; rows keep their height.</div></div>`;
+  } else if (s.kind === 'more') {
+    h = head('More', 'Timeline options') + `<div class="sh-b"><div class="list"><label class="sw" style="padding:0 12px"><input type="checkbox" data-act="edit-toggle" ${S.edit ? 'checked' : ''}> Edit schedule<span class="m">drag bars</span></label></div><div><div class="lab">When a bet moves, the notes after it</div><div class="chips"><button class="chip${S.cmode === 'shift' ? ' on' : ''}" data-act="cmode" data-v="shift">Shift chain</button><button class="chip${S.cmode === 'push' ? ' on' : ''}" data-act="cmode" data-v="push">Push on overlap</button></div></div><div class="ds">Ultimately serves and Add card stay here, as on the graph.</div></div>`;
+  } else if (s.kind === 'stats') h = statsSheet();
+  sheet.innerHTML = h;
+  if (s.kind === 'stats') drawRatio();
+}
+
+/* ---------- stats (sample data, as in the moodboard) ---------- */
+const SAMPLE = [['B-21','2025 Q3',28,41,6],['B-22','2025 Q3',56,60,-10],['B-23','2025 Q3',14,30,12],['B-24','2025 Q4',42,95,40],['B-25','2025 Q4',21,20,-14],['B-26','2025 Q4',84,150,51],['B-27','2025 Q4',35,52,9],['B-28','2026 Q1',30,44,-2],['B-29','2026 Q1',70,98,18],['B-30','2026 Q1',14,13,-7],['B-6','2026 Q2',56,41,-20],['B-31','2026 Q2',28,35,-3],['B-32','2026 Q2',63,120,33],['B-33','2026 Q2',21,27,2],['B-5','2026 Q3',126,192,40],['B-34','2026 Q3',42,46,-6],['B-35','2026 Q3',10,12,-1],['B-7','2026 Q4',63,57,-18],['B-36','2026 Q4',28,30,-4],['B-37','2026 Q4',49,66,8]]
+  .map(([id, q, est, act, late]) => ({ id, q, est, act, late, r: act / est }));
+const median = (a) => { const s = [...a].sort((x, y) => x - y), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+function statsSheet() {
+  const on = SAMPLE.filter((b) => b.late <= 0).length, late = SAMPLE.filter((b) => b.late > 0), qs = [...new Set(SAMPLE.map((b) => b.q))];
+  const tiles = [['Deadlines hit', `${Math.round((on / SAMPLE.length) * 100)}%`, `${on} of ${SAMPLE.length} closed`], ['Slip when late', `+${median(late.map((b) => b.late))}d`, `median of ${late.length}`], ['Multiplier', `×${median(SAMPLE.map((b) => b.r)).toFixed(2)}`, 'actual ÷ estimate'], ['Reschedules', '1.8', 'per bet · 41% cascade']];
+  const bins = [['1–7d', 1, 7], ['8–30d', 8, 30], ['31–60d', 31, 60], ['60d+', 61, 1e9]].map(([l, a, b]) => [l, late.filter((x) => x.late >= a && x.late <= b).length]);
+  return head('Statistics · sample data', 'How my bets actually went') + `<div class="sh-b"><div class="tiles">${tiles.map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>`
+    + `<div><div class="lab">Deadlines hit, per quarter closed (<span style="color:var(--info)">■</span> on time, <span class="bad">▨</span> late)</div>${qs.map((q) => { const a = SAMPLE.filter((b) => b.q === q), o = a.filter((b) => b.late <= 0).length; return `<div class="hb"><span>${q.replace('20', '’')}</span><span class="tr"><i class="on" style="width:${(o / 4) * 100}%"></i><i class="lt" style="width:${((a.length - o) / 4) * 100}%"></i></span><span>${o}/${a.length}</span></div>`; }).join('')}</div>`
+    + `<div><div class="lab">Estimate accuracy (actual ÷ estimate, log scale)</div><div class="fig" id="ratio"><svg></svg></div></div>`
+    + `<div><div class="lab">How late, when late</div>${bins.map(([l, c]) => `<div class="hb"><span>${l}</span><span class="tr"><i class="lt" style="width:${(c / 5) * 100}%"></i></span><span>${c}</span></div>`).join('')}</div>`
+    + `<div class="note">Every number here is made up to show the form. The real panel reads closed bets and their log lines.</div></div>`;
+}
+function drawRatio() {
+  const s = sheet.querySelector('#ratio svg'); if (!s) return;
+  const W = s.clientWidth, H = s.clientHeight, lx = (r) => 14 + ((Math.log2(Math.min(4, r)) + 1) / 3) * (W - 28);
+  let o = ''; for (const r of [0.5, 1, 2, 4]) o += `<line x1="${lx(r)}" x2="${lx(r)}" y1="8" y2="${H - 22}" stroke="var(--b)" ${r === 1 ? 'stroke-dasharray="4 3" style="stroke:var(--mu)"' : ''}/><text x="${lx(r)}" y="${H - 6}" text-anchor="middle" style="fill:var(--mu);font-size:11px">×${r}</text>`;
+  const used = []; for (const b of [...SAMPLE].sort((a, c) => a.r - c.r)) { const x = lx(b.r); let l = 0; while (used.some((u) => u.l === l && Math.abs(u.x - x) < 11)) l++; used.push({ x, l }); o += `<circle cx="${x}" cy="${H - 34 - l * 12}" r="5" fill="${b.late > 0 ? 'var(--bad)' : 'var(--info)'}" stroke="var(--s)" stroke-width="2"/>`; }
+  const md = median(SAMPLE.map((b) => b.r)); o += `<line x1="${lx(md)}" x2="${lx(md)}" y1="10" y2="${H - 22}" stroke="var(--tx)" stroke-width="1.5"/><text x="${lx(md) + 5}" y="20" style="font-size:11px">median ×${md.toFixed(2)}</text>`;
+  s.innerHTML = o;
+}
+
+/* ---------- actions ---------- */
+function commit(ns, moved, rootId, cause, label) {
+  S.undo.push({ nodes: S.nodes, log: structuredClone(S.log) });
+  const bm = idx(S.nodes), m = idx(ns);
+  for (const id of moved) if (m[id].type !== 'milestone') (S.log[id] ||= []).push(`${iso(TODAY)}: ${logLine(bm[id], m[id], id === rootId ? cause : `cascade from ${rootId}`)}`);
+  S.nodes = ns; S.preview = null; pack();
+  toast(label, true);
+}
+function setStatus(id, v) {
+  const ns = structuredClone(S.nodes), n = idx(ns)[id], was = n.status; if (was === v) return;
+  n.status = v; if (locked(n)) n.ended = TODAY; else delete n.ended;
+  S.undo.push({ nodes: S.nodes, log: structuredClone(S.log) }); (S.log[id] ||= []).push(`${iso(TODAY)}: ${v}`); S.nodes = ns;
+  toast(`${id} ${was} → ${v}`, true);
+}
+function act(a, d, e) {
+  const id = d.id;
+  switch (a) {
+    case 'close': return closeSheet();
+    case 'today': S.left = TODAY - spanNow() / 3; break;
+    case 'zoom': case 'smells': case 'stats': case 'more': return open(a);
+    case 'walk': S.sheet = null; S.edit = false; S.walk = S.walk === null ? 0 : null; if (S.walk !== null) { S.sel = walkSteps()[0]; renderDock(); reveal(S.sel); } else S.sel = null; break;
+    case 'walk-next': case 'walk-prev': S.walk += a === 'walk-next' ? 1 : -1; S.sel = walkSteps()[S.walk]; renderDock(); reveal(S.sel); break;
+    case 'walk-end': S.walk = null; break;
+    case 'details': case 'actions': return open(a, { id });
+    case 'resched': case 'alone': return open('resched', { id, dd: 0, de: 0, alone: a === 'alone', cmode: S.cmode });
+    case 'open': toast(`Would open ${id} in a new tab`); break;
+    case 'status': setStatus(id, d.v); if (S.sheet?.kind === 'actions') S.sheet = null; break;
+    case 'sel': S.sheet = null; S.preview = null; S.sel = id; renderSheet(); renderDock(); reveal(id); break;
+    case 'preset': setSpan(PRESETS[+d.v][1]); S.sheet = null; break;
+    case 'cmode': S.cmode = d.v; break;
+    case 'edit-toggle': S.edit = e.target.checked; S.walk = null; S.sheet = null; break;
+    case 'edit-done': S.edit = false; break;
+    case 'edit-alone': S.alone = e.target.checked; break;
+    case 'rs-dd': S.sheet.dd += +d.v; preview(); break;
+    case 'rs-de': S.sheet.de = Math.max(1 - idx(S.nodes)[S.sheet.id].est, S.sheet.de + +d.v); preview(); break;
+    case 'rs-alone': S.sheet.alone = d.v === '1'; preview(); break;
+    case 'rs-cmode': S.sheet.cmode = d.v; preview(); break;
+    case 'rs-date': { const v = e.target.value; if (!v) return; S.sheet.dd = D(v) - idx(S.nodes)[S.sheet.id].start; preview(); break; }
+    case 'apply': { const s = S.sheet, pv = S.preview, k = pv.moved.filter((x) => idx(pv.ns)[x].type !== 'milestone').length; S.sheet = null; commit(pv.ns, pv.moved, s.id, s.alone ? 'moved alone' : s.dd ? 'moved' : 'estimate changed', `${s.id} ${s.dd ? 'rescheduled ' + sdur(s.dd) : 'estimate ' + sdur(s.de)} · ${k} note(s) written`); S.sel = s.id; break; }
+    case 'undo': { const u = S.undo.pop(); if (u) { S.nodes = u.nodes; S.log = u.log; pack(); } S.toast = null; renderToast(); break; }
+    default: return;
+  }
+  renderSheet(); render();
+}
+function render() { draw(); renderTbar(); renderDock(); }
+phone.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (!t || t.tagName === 'INPUT') return; act(t.dataset.act, t.dataset, e); });
+phone.addEventListener('change', (e) => { const t = e.target.closest('input[data-act]'); if (t) act(t.dataset.act, t.dataset, e); });
+scrim.addEventListener('click', closeSheet);
+toastEl.addEventListener('click', (e) => { if (e.target.closest('[data-act]')) return; clearTimeout(toastT); S.toast = null; renderToast(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sheet) closeSheet(); });
+/* swipe a sheet down (portrait) or right (landscape) to close it */
+sheet.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('[data-grab]') || e.target.closest('button')) return;
+  const x0 = e.clientX, y0 = e.clientY, land = phone.classList.contains('landscape');
+  const mv = (ev) => { const dd = land ? ev.clientX - x0 : ev.clientY - y0; sheet.style.transform = dd > 0 ? (land ? `translateX(${dd}px)` : `translateY(${dd}px)`) : ''; };
+  const up = (ev) => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sheet.style.transform = ''; if ((land ? ev.clientX - x0 : ev.clientY - y0) > 70) closeSheet(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+});
+
+/* ---------- gestures on the timeline (D22) ---------- */
+const pts = new Map(); let G = null, lpT = null, lastTap = { id: null, t: 0 };
+const targetOf = (el) => { const g = el.closest('[data-grip]'); if (g) return { id: g.dataset.grip, grip: true }; const n = el.closest('[data-id],[data-a],[data-fp]'); return n ? { id: n.dataset.id || n.dataset.a || n.dataset.fp, bar: n.classList.contains('bar') } : null; };
+const local = (e) => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+stage.addEventListener('pointerdown', (e) => {
+  stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e));
+  if (pts.size === 1) {
+    const [x, y] = local(e), tg = targetOf(e.target);
+    G = { type: 'pending', x, y, tg, left: S.left, sy: S.sy };
+    clearTimeout(lpT); if (tg && !tg.grip) lpT = setTimeout(() => { if (G && G.type === 'pending') { G.type = 'done'; open('actions', { id: tg.id }); } }, 500);
+  } else if (pts.size === 2) {
+    clearTimeout(lpT); if (G && G.type === 'drag') { S.preview = null; S.drag = null; }
+    const [a, b] = [...pts.values()], mid = (a[0] + b[0]) / 2;
+    G = { type: 'pinch', d0: Math.abs(a[0] - b[0]) || 1, ppd: S.ppd, day: S.left + mid / S.ppd }; render();
+  }
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!pts.has(e.pointerId) || !G) return; pts.set(e.pointerId, local(e));
+  if (G.type === 'pinch' && pts.size === 2) {
+    const [a, b] = [...pts.values()], mid = (a[0] + b[0]) / 2, W = stage.clientWidth;
+    S.ppd = Math.min(W / 14, Math.max(W / 3650, G.ppd * (Math.abs(a[0] - b[0]) || 1) / G.d0)); S.left = G.day - mid / S.ppd; draw(); renderTbar(); return;
+  }
+  const [x, y] = local(e), dx = x - G.x, dy = y - G.y;
+  if (G.type === 'pending' && Math.hypot(dx, dy) > 8) {
+    clearTimeout(lpT);
+    const n = G.tg && idx(S.nodes)[G.tg.id];
+    if (S.edit && n && n.type === 'bet' && !locked(n) && (G.tg.bar || G.tg.grip)) { G.type = 'drag'; S.drag = { id: n.id, kind: G.tg.grip ? 'resize' : 'move', dd: 0, de: 0 }; S.sel = n.id; }
+    else G.type = 'pan';
+  }
+  if (G.type === 'pan') { S.left = G.left - dx / S.ppd; S.sy = G.sy - dy; draw(); }
+  else if (G.type === 'drag') {
+    const u = snap(), v = Math.round(dx / S.ppd / u) * u, dr = S.drag;
+    if (dr.kind === 'move') dr.dd = v; else dr.de = Math.max(1 - idx(S.nodes)[dr.id].est, v);
+    const r = plan(S.nodes, dr.id, { dd: dr.dd, de: dr.de, alone: S.alone, cmode: S.cmode }); S.preview = { ...r, base: S.nodes }; draw(); renderDock();
+  }
+});
+function endPtr(e) {
+  if (!pts.delete(e.pointerId) || !G) return;
+  if (G.type === 'pinch') { if (!pts.size) G = null; return; }
+  clearTimeout(lpT);
+  if (G.type === 'pending') {
+    const now = performance.now(), tg = G.tg;
+    if (tg) { if (lastTap.id === tg.id && now - lastTap.t < 330) { lastTap = { id: null, t: 0 }; G = null; return open('details', { id: tg.id }); } lastTap = { id: tg.id, t: now }; if (S.walk === null) { S.sel = tg.id; renderDock(); reveal(tg.id); } }
+    else if (S.walk === null && !S.edit) S.sel = null;
+    render();
+  } else if (G.type === 'drag') {
+    const dr = S.drag, pv = S.preview; S.drag = null;
+    if (pv && pv.moved.length) commit(pv.ns, pv.moved, dr.id, S.alone ? 'moved alone' : dr.kind === 'resize' ? 'estimate changed' : 'moved', `${dr.id} ${dr.kind === 'resize' ? 'estimate ' + sdur(dr.de) : 'rescheduled ' + sdur(dr.dd)} · ${pv.moved.filter((x) => idx(pv.ns)[x].type !== 'milestone').length} note(s) written`);
+    else S.preview = null;
+    render();
+  }
+  G = null;
+}
+stage.addEventListener('pointerup', endPtr); stage.addEventListener('pointercancel', endPtr);
+stage.addEventListener('contextmenu', (e) => { e.preventDefault(); const tg = targetOf(e.target); if (tg && (!G || G.type !== 'done')) { clearTimeout(lpT); G = null; open('actions', { id: tg.id }); } });
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault(); const [x] = local(e), W = stage.clientWidth;
+  if (e.ctrlKey || e.metaKey) { const at = S.left + x / S.ppd; S.ppd = Math.min(W / 14, Math.max(W / 3650, S.ppd * Math.exp(-e.deltaY * 0.004))); S.left = at - x / S.ppd; }
+  else if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) S.left += (e.deltaX || e.deltaY) / S.ppd; else S.sy += e.deltaY;
+  draw(); renderTbar();
+}, { passive: false });
+
+/* ---------- page controls ---------- */
+function reset() { Object.assign(S, { nodes: structuredClone(SEED), sel: null, sheet: null, edit: false, alone: false, walk: null, preview: null, undo: [], log: {}, toast: null, sy: 0 }); pack(); setSpan(400, D('2026-12-20')); renderSheet(); renderToast(); render(); }
+const SCN = {
+  peek: () => { S.sel = 'B-1'; render(); reveal('B-1'); },
+  details: () => open('details', { id: 'B-1' }),
+  actions: () => open('actions', { id: 'B-3' }),
+  resched: () => open('resched', { id: 'B-3', dd: 21, de: 0, alone: false, cmode: S.cmode }),
+  alone: () => open('resched', { id: 'B-3', dd: 49, de: 0, alone: true, cmode: S.cmode }),
+  edit: () => { S.edit = true; S.sel = 'B-3'; render(); reveal('B-3'); },
+  smells: () => open('smells'), stats: () => open('stats'),
+  walk: () => { S.walk = 0; S.sel = walkSteps()[0]; render(); reveal(S.sel); },
+};
+document.getElementById('scn').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; reset(); if (SCN[b.dataset.s]) SCN[b.dataset.s](); render(); if (innerWidth < 900) phone.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+document.getElementById('orient').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-o]'); if (!b) return;
+  phone.className = 'phone ' + b.dataset.o; document.querySelectorAll('#orient button').forEach((x) => x.classList.toggle('on', x === b));
+  renderSheet(); render();
+});
+document.getElementById('msmode').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; S.msHead = b.dataset.m === '1'; document.querySelectorAll('#msmode button').forEach((x) => x.classList.toggle('on', x === b)); pack(); render(); });
+const ro = new ResizeObserver(() => { if (S.lastW && stage.clientWidth) setSpan(S.lastW / S.ppd, S.left + S.lastW / S.ppd / 2); S.lastW = stage.clientWidth; if (S.sheet?.kind === 'stats') drawRatio(); render(); });
+pack(); S.lastW = stage.clientWidth; setSpan(400, D('2026-12-20')); ro.observe(stage); render();
+}
+</script>
+</body>
+</html>

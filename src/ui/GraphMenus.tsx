@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { estimateFromDeadline } from '../core/duration';
 import type { Intent } from '../core/edits';
 import type { EditOutcome } from '../core/perform';
 import type { GraphNode } from '../core/schema';
@@ -53,17 +54,36 @@ export function PopupMenu({ at, items, onClose, label }: { at: { x: number; y: n
   );
 }
 
-/** A message that fades: the outcome of the last edit. */
-export function Toast({ outcome, onDone }: { outcome: (EditOutcome & { id: number }) | null; onDone: () => void }) {
+/**
+ * A message that fades: the outcome of the last edit. With `action` (a reschedule's Undo, T13) it carries a button and
+ * stays longer; a click anywhere else on it dismisses it.
+ */
+export function Toast({ outcome, onDone, action }: { outcome: (EditOutcome & { id: number }) | null; onDone: () => void; action?: { label: string; run: () => void } | null }) {
+  // On whether there is an action, not on the object: callers build it each render, and a re-render (a pan) must not
+  // restart the timer.
+  const hasAction = !!action;
   useEffect(() => {
     if (!outcome) return;
-    const timer = setTimeout(onDone, outcome.ok ? 4000 : 9000);
+    const timer = setTimeout(onDone, !outcome.ok ? 9000 : hasAction ? 8000 : 4000);
     return () => clearTimeout(timer);
-  }, [outcome, onDone]);
+  }, [outcome, onDone, hasAction]);
   if (!outcome) return null;
   return (
-    <div className={`gs-toast${outcome.ok ? '' : ' is-error'}`} role="status" aria-live="polite">
+    <div className={`gs-toast${outcome.ok ? '' : ' is-error'}`} role="status" aria-live="polite" onClick={action ? onDone : undefined}>
       {outcome.message}
+      {action && (
+        <button
+          type="button"
+          className="gs-toast-action"
+          onClick={(event) => {
+            event.stopPropagation();
+            onDone();
+            action.run();
+          }}
+        >
+          {action.label}
+        </button>
+      )}
     </div>
   );
 }
@@ -85,12 +105,15 @@ export function QuickCreate({
   perform,
   onCreated,
   onClose,
+  today,
 }: {
   request: QuickCreateKind;
   anchor?: GraphNode;
   perform: (intent: Intent) => Promise<EditOutcome>;
   onCreated?: (outcome: EditOutcome) => void;
   onClose: () => void;
+  /** `YYYY-MM-DD`: the estimate is prefilled as deadline − today. */
+  today: string;
 }) {
   const [values, setValues] = useState({
     title: request.kind === 'assumption' ? '' : request.initial?.title ?? '',
@@ -98,6 +121,7 @@ export function QuickCreate({
     y: '',
     z: '',
     deadline: '',
+    estimate: '',
     description: '',
     statement: request.kind === 'assumption' ? request.initial?.statement ?? '' : '',
     falsifier: '',
@@ -110,13 +134,23 @@ export function QuickCreate({
     first.current?.focus();
   }, []);
   const set = (key: keyof typeof values) => (event: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: event.target.value }));
+  // The estimate follows the deadline (deadline − today) until it is typed in (timeline T3).
+  const [estimateTouched, setEstimateTouched] = useState(false);
+  const setDeadline = (event: { target: { value: string } }) => {
+    const deadline = event.target.value;
+    setValues((v) => ({ ...v, deadline, ...(estimateTouched ? {} : { estimate: estimateFromDeadline(deadline, today) }) }));
+  };
+  const setEstimate = (event: { target: { value: string } }) => {
+    setEstimateTouched(event.target.value !== '');
+    set('estimate')(event);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     const intent: Intent =
       request.kind === 'bet'
-        ? { kind: 'new-bet', form: { title: values.title, x: values.x, y: values.y, z: values.z, deadline: values.deadline }, serves: request.serves, sequelOf: request.sequelOf }
+        ? { kind: 'new-bet', form: { title: values.title, x: values.x, y: values.y, z: values.z, deadline: values.deadline, estimate: values.estimate }, serves: request.serves, sequelOf: request.sequelOf }
         : request.kind === 'milestone'
           ? { kind: 'new-milestone', form: { title: values.title, description: values.description }, serves: request.serves }
           : { kind: 'new-assumption', form: { statement: values.statement, falsifier: values.falsifier, verifyBy: values.verifyBy }, dependents: request.dependents };
@@ -156,7 +190,11 @@ export function QuickCreate({
           </label>
           <label>
             Deadline (optional)
-            <input type="date" value={values.deadline} onChange={set('deadline')} />
+            <input type="date" value={values.deadline} onChange={setDeadline} />
+          </label>
+          <label>
+            Estimate (optional: 6w, 10d, 3m)
+            <input value={values.estimate} onChange={setEstimate} placeholder="6w" />
           </label>
         </>
       ) : request.kind === 'milestone' ? (

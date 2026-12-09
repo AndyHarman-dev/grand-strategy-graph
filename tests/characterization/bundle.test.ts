@@ -83,6 +83,7 @@ describe('plugin end to end via commands', () => {
       y: 'a pop-up shop that breaks even',
       z: 'six months',
       deadline: '2027-04-01',
+      estimate: '26w', // same input as flows.test.ts: both write the `bet-mixed` golden
       servesFiles: [vault.file('Strategy/Fixed Points/FP-2 Own a profitable ceramics studio.md')],
       assumptionRows: [
         { id: 1, mode: 'new', statement: 'Footfall on weekends is high enough.', falsifier: 'Under 100 visitors a day', verifyBy: '2026-11-30', existingFile: null },

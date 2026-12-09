@@ -31,23 +31,23 @@ export function migratedTestVault(): Record<string, string> {
   ];
   const entries: [string, string][] = [
     bet(1, 'Get a D7 visa', {
-      status: 'active', deadline: '2026-12-01', serves: [link(fp1)], next: link(b(2, 'Apply for a digital nomad visa')),
+      status: 'active', started: '2026-07-05', deadline: '2026-12-01', serves: [link(fp1)], next: link(b(2, 'Apply for a digital nomad visa')),
       assumptions: [link(a(1, 'D7 accepts freelance income')), link(a(2, 'Rent in Lisbon stays under 1200'))],
     }),
-    bet(2, 'Apply for a digital nomad visa', { status: 'dormant', deadline: null, serves: [link(fp1)] }),
+    bet(2, 'Apply for a digital nomad visa', { status: 'dormant', started: '2026-07-05', deadline: null, serves: [link(fp1)] }),
     bet(3, 'Sell pottery at weekend markets', {
-      status: 'active', deadline: '2026-10-15', serves: [link(b(4, 'Save 20000 for kiln and lease'))],
+      status: 'active', started: '2026-08-01', deadline: '2026-10-15', serves: [link(b(4, 'Save 20000 for kiln and lease'))],
       assumptions: [link(a(3, 'Weekend market stalls are available')), link(a(4, 'Tourists buy handmade ceramics'))],
     }),
     bet(4, 'Save 20000 for kiln and lease', {
-      status: 'active', deadline: '2027-06-01', serves: [link(fp2)],
+      status: 'active', started: '2026-08-01', deadline: '2027-06-01', serves: [link(fp2)],
       requires: [link(b(3, 'Sell pottery at weekend markets')), link(b(5, 'Learn Portuguese to B1'))],
       assumptions: [link(a(2, 'Rent in Lisbon stays under 1200'))],
     }),
-    bet(5, 'Learn Portuguese to B1', { status: 'won', deadline: '2026-09-10', serves: [link(fp1), link(b(4, 'Save 20000 for kiln and lease'))], assumptions: [link(a(5, 'I can study one hour a day'))] }),
-    bet(6, 'Online ceramics course', { status: 'killed', deadline: '2026-08-01', serves: [link(fp2)] }),
-    bet(7, 'Part-time barista job', { status: 'active', deadline: null }),
-    bet(8, 'Teach pottery workshops', { status: 'dormant', deadline: null, serves: [link(b(4, 'Save 20000 for kiln and lease'))], assumptions: [link(a(7, 'Workshops can fill eight seats'))] }),
+    bet(5, 'Learn Portuguese to B1', { status: 'won', started: '2026-07-10', deadline: '2026-09-10', serves: [link(fp1), link(b(4, 'Save 20000 for kiln and lease'))], assumptions: [link(a(5, 'I can study one hour a day'))] }),
+    bet(6, 'Online ceramics course', { status: 'killed', started: '2026-07-01', deadline: '2026-08-01', serves: [link(fp2)] }),
+    bet(7, 'Part-time barista job', { status: 'active', started: '2026-08-15', deadline: null }),
+    bet(8, 'Teach pottery workshops', { status: 'dormant', started: '2026-08-20', deadline: null, serves: [link(b(4, 'Save 20000 for kiln and lease'))], assumptions: [link(a(7, 'Workshops can fill eight seats'))] }),
     assumption(1, 'D7 accepts freelance income', { status: 'confirmed', created: '2026-07-05T10:00:00', 'verify-by': '2026-07-20T18:00:00' }),
     assumption(2, 'Rent in Lisbon stays under 1200', { status: 'unverified', created: '2026-07-05', 'verify-by': null }),
     assumption(3, 'Weekend market stalls are available', { status: 'falsified', created: '2026-08-01', 'verify-by': '2026-08-10' }),

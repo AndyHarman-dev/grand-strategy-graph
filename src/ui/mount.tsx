@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Intent } from '../core/edits';
 import type { GraphState } from '../core/graph-session';
@@ -6,6 +6,10 @@ import type { GsOp, GsPosition } from '../core/gsmap';
 import type { EditOutcome } from '../core/perform';
 import type { Graph } from '../core/schema';
 import { StrategyGraph } from './StrategyGraph';
+import { StrategyTimeline } from './StrategyTimeline';
+
+/** What the graph tab shows (T4): the graph, or the same notes on a timeline. */
+export type StrategyViewKind = 'graph' | 'timeline';
 
 export interface GraphHost {
   /** Positions dragged on the graph, by note id. Returns false when they can't be saved. */
@@ -31,10 +35,16 @@ export interface GraphHost {
   droppedNotes?(event: DragEvent): string[];
   /** The phone layout (D22): `Platform.isPhone` in Obsidian, `?phone=1` on the dev page. Tablets keep the desktop layout. */
   phone?: boolean;
+  /** Which view the tab opened on last time on this device (T4). Absent: the graph, and no switch is offered. */
+  view?(): StrategyViewKind;
+  /** The switch was used: remember it on this device (never in `.gsmap`). */
+  setView?(view: StrategyViewKind): void;
 }
 
 export interface MountedGraph {
   render(state: GraphState, reveal?: { key: string; nonce: number } | null): void;
+  /** Show the graph or the timeline, as the switch does. */
+  setView(view: StrategyViewKind): void;
   unmount(): void;
 }
 
@@ -56,44 +66,136 @@ export function mountGraph(el: HTMLElement, host: GraphHost, options: MountOptio
   const renderNote = host.renderNote?.bind(host);
   const pickNote = host.pickNote?.bind(host);
   const droppedNotes = host.droppedNotes?.bind(host);
+  let last: { state: GraphState; reveal: { key: string; nonce: number } | null } | null = null;
+  let requested: { view: StrategyViewKind; nonce: number } | null = null;
+  // The switch exists where the host remembers it: buttons in the toolbar on a desktop, an item under ⋯ on a phone (T5).
+  const switchable = host.view !== undefined;
+  const phone = host.phone === true;
+  const initialView: StrategyViewKind = switchable ? host.view!() : 'graph';
+  const onView = (view: StrategyViewKind) => host.setView?.(view);
+  const draw = () => {
+    if (!last) return;
+    const { state, reveal } = last;
+    if (!state.graph) {
+      root.render(<div className="gs-graph gs-graph-loading">Reading the strategy notes…</div>);
+      return;
+    }
+    const graph = state.graph;
+    root.render(
+      <StrictMode>
+        <StrategyView
+          initial={initialView}
+          requested={requested}
+          switchable={switchable}
+          onView={onView}
+          phone={phone}
+          graph={(toggle, switchTo) => (
+            <StrategyGraph
+              graph={graph}
+              positions={state.map?.positions ?? EMPTY}
+              viewport={state.map?.viewport}
+              onMove={state.map ? onMove : null}
+              onResetPositions={state.map ? onResetPositions : null}
+              onOpenNote={onOpenNote}
+              onHoverNote={onHoverNote}
+              onEdit={onEdit}
+              cards={state.map?.cards}
+              frames={state.map?.frames}
+              links={state.map?.links}
+              onEditMap={state.map ? onEditMap : null}
+              readNote={readNote}
+              renderNote={renderNote}
+              pickNote={pickNote}
+              droppedNotes={droppedNotes}
+              today={host.today?.()}
+              reveal={reveal}
+              notices={state.notices}
+              autoLayout={options.autoLayout}
+              phone={phone}
+              viewToggle={toggle}
+              onShowTimeline={switchTo ? () => switchTo('timeline') : undefined}
+            />
+          )}
+          timeline={(toggle, switchTo) => (
+            <StrategyTimeline
+              graph={graph}
+              today={host.today?.()}
+              onEdit={onEdit}
+              onOpenNote={onOpenNote}
+              onHoverNote={onHoverNote}
+              readNote={readNote}
+              renderNote={renderNote}
+              reveal={reveal}
+              viewToggle={toggle}
+              phone={phone}
+              onShowGraph={switchTo ? () => switchTo('graph') : undefined}
+            />
+          )}
+        />
+      </StrictMode>
+    );
+  };
   return {
     render(state, reveal = null) {
-      if (!state.graph) {
-        root.render(<div className="gs-graph gs-graph-loading">Reading the strategy notes…</div>);
-        return;
-      }
-      root.render(
-        <StrictMode>
-          <StrategyGraph
-            graph={state.graph}
-            positions={state.map?.positions ?? EMPTY}
-            viewport={state.map?.viewport}
-            onMove={state.map ? onMove : null}
-            onResetPositions={state.map ? onResetPositions : null}
-            onOpenNote={onOpenNote}
-            onHoverNote={onHoverNote}
-            onEdit={onEdit}
-            cards={state.map?.cards}
-            frames={state.map?.frames}
-            links={state.map?.links}
-            onEditMap={state.map ? onEditMap : null}
-            readNote={readNote}
-            renderNote={renderNote}
-            pickNote={pickNote}
-            droppedNotes={droppedNotes}
-            today={host.today?.()}
-            reveal={reveal}
-            notices={state.notices}
-            autoLayout={options.autoLayout}
-            phone={host.phone === true}
-          />
-        </StrictMode>
-      );
+      last = { state, reveal };
+      draw();
+    },
+    setView(view) {
+      requested = { view, nonce: (requested?.nonce ?? 0) + 1 };
+      draw();
     },
     unmount() {
       root.unmount();
     },
   };
+}
+
+/** The graph or the timeline, with the switch between them handed to whichever shows (it draws it in its toolbar). */
+function StrategyView({
+  initial,
+  requested,
+  switchable,
+  phone,
+  onView,
+  graph,
+  timeline,
+}: {
+  initial: StrategyViewKind;
+  requested: { view: StrategyViewKind; nonce: number } | null;
+  switchable: boolean;
+  phone: boolean;
+  onView: (view: StrategyViewKind) => void;
+  /** The view, given the toolbar's switch (desktop) and a way to switch (null when the host can't remember the choice). */
+  graph: (toggle: ReactNode, switchTo: ((view: StrategyViewKind) => void) | null) => ReactNode;
+  timeline: (toggle: ReactNode, switchTo: ((view: StrategyViewKind) => void) | null) => ReactNode;
+}) {
+  const [view, setView] = useState<StrategyViewKind>(initial);
+  const [seen, setSeen] = useState<number | null>(null);
+  if (requested && requested.nonce !== seen) {
+    setSeen(requested.nonce);
+    if (requested.view !== view) setView(requested.view);
+  }
+  const choose = (next: StrategyViewKind) => {
+    if (next === view) return;
+    setView(next);
+    onView(next);
+  };
+  const toggle = switchable && !phone ? <ViewToggle view={view} onChange={choose} /> : null;
+  const switchTo = switchable ? choose : null;
+  return <>{view === 'timeline' && switchable ? timeline(toggle, switchTo) : graph(toggle, switchTo)}</>;
+}
+
+/** Graph | Timeline (T4). */
+function ViewToggle({ view, onChange }: { view: StrategyViewKind; onChange: (view: StrategyViewKind) => void }) {
+  return (
+    <div className="gs-view-toggle" role="group" aria-label="View">
+      {(['graph', 'timeline'] as const).map((kind) => (
+        <button key={kind} className="gs-toolbar-button" aria-pressed={view === kind} onClick={() => onChange(kind)}>
+          {kind === 'graph' ? 'Graph' : 'Timeline'}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 const EMPTY: Record<string, GsPosition> = {};

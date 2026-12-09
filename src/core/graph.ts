@@ -1,3 +1,4 @@
+import { parseDuration } from './duration';
 import { readLinkField } from './links';
 import {
   RELATIONS,
@@ -14,6 +15,9 @@ import {
 } from './schema';
 
 const DATE = /^\d{4}-\d{2}-\d{2}(?:[T ].*)?$/;
+
+/** Schedule fields (timeline plan, T1): the one type each belongs to. Any other type carrying one gets `field-not-allowed`. */
+const SCHEDULE_FIELDS = { estimate: 'bet', ended: 'bet', target: 'milestone' } as const;
 
 /** A frontmatter scalar as trimmed text, or null when absent/empty. */
 function text(value: unknown): string | null {
@@ -73,9 +77,27 @@ export function buildGraph(notes: readonly NoteRecord[]): Graph {
       }
     }
 
-    const dates = { deadline: text(note.frontmatter.deadline), 'verify-by': text(note.frontmatter['verify-by']) };
+    const schedule: Record<keyof typeof SCHEDULE_FIELDS, string | null> = { estimate: null, ended: null, target: null };
+    for (const [field, owner] of Object.entries(SCHEDULE_FIELDS) as [keyof typeof SCHEDULE_FIELDS, string][]) {
+      const value = text(note.frontmatter[field]);
+      if (value === null) continue;
+      if (type !== owner) report('field-not-allowed', 'warning', note, `A ${type} cannot have \`${field}\`; ignored.`, field);
+      else schedule[field] = value;
+    }
+    // `started` is read on bets alone (other types never had it), and not reported elsewhere.
+    const started = type === 'bet' ? text(note.frontmatter.started) : null;
+    const dates = {
+      deadline: text(note.frontmatter.deadline),
+      'verify-by': text(note.frontmatter['verify-by']),
+      started,
+      ended: schedule.ended,
+      target: schedule.target,
+    };
     for (const [field, value] of Object.entries(dates)) {
       if (value !== null && !DATE.test(value)) report('invalid-date', 'warning', note, `"${value}" is not a date (YYYY-MM-DD).`, field);
+    }
+    if (schedule.estimate !== null && parseDuration(schedule.estimate) === null) {
+      report('invalid-duration', 'warning', note, `"${schedule.estimate}" is not a duration (a number then d, w, m or y, such as 6w).`, 'estimate');
     }
 
     const node: GraphNode = {
@@ -87,6 +109,10 @@ export function buildGraph(notes: readonly NoteRecord[]): Graph {
       status,
       deadline: dates.deadline,
       verifyBy: dates['verify-by'],
+      started,
+      estimate: schedule.estimate,
+      ended: schedule.ended,
+      target: schedule.target,
       frontmatter: note.frontmatter,
     };
     nodes.push(node);

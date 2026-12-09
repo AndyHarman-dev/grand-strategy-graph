@@ -11,11 +11,11 @@ const files = {
   'Strategy/FP-1 Live.md': md({ id: 'FP-1', type: 'fixed-point' }),
   'Strategy/A-1 Rent.md': md({ id: 'A-1', type: 'assumption', status: 'unverified' }),
   'Strategy/B-10  byTalent.md': md({
-    id: 'B-10', type: 'bet', status: 'active', serves: ['[[FP-1 Live]]'], 'ultimately-serves': ['[[FP-1 Live]]'],
+    id: 'B-10', type: 'bet', status: 'active', started: '2026-09-01', serves: ['[[FP-1 Live]]'], 'ultimately-serves': ['[[FP-1 Live]]'],
     assumptions: ['[[A-1 Rent]]'], requires: ['[[B-2]]'], next: '[[B-2]]',
   }),
   'Strategy/B-2.md': md({ id: 'B-2', type: 'bet', status: 'dormant' }),
-  'Strategy/No id.md': md({ type: 'bet', status: 'active' }),
+  'Strategy/No id.md': md({ type: 'bet', status: 'active', started: '2026-09-01' }),
 };
 
 describe('toFlowNodes', () => {
@@ -250,7 +250,7 @@ describe('smell badges (Phase 5b)', () => {
     const smells = findSmells(graph, { today: '2026-10-01' });
     const by = Object.fromEntries(toFlowNodes(graph, {}, smells).map((n) => [n.id, n.data.smells.map((s) => s.code)]));
     expect(by['B-2']).toEqual(['orphan-bet']);
-    expect(by['B-10']).toEqual(['gating-violation']);
+    expect(by['B-10']).toEqual(['gating-violation', 'starts-before-prerequisite']); // B-2, undated, is drawn from today
     expect(by['FP-1']).toEqual([]);
     expect(toFlowNodes(graph, {}).every((n) => n.data.smells.length === 0)).toBe(true); // no smells given, no badges
   });
@@ -367,14 +367,17 @@ describe('smells panel groups (Phase 8)', () => {
     const graph = await graphOf(files);
     const smells = findSmells(graph, { today: '2026-10-01' });
     const groups = groupSmellsForPanel(smells);
-    expect(groups.map((g) => g.code)).toEqual(['gating-violation', 'orphan-bet']);
+    expect(groups.map((g) => g.code)).toEqual(['gating-violation', 'starts-before-prerequisite', 'orphan-bet']);
     expect(groups.find((g) => g.code === 'orphan-bet')!.smells.map((s) => s.node)).toEqual(['B-2', 'No id.md'.replace(/^/, 'Strategy/')]);
     expect(groupSmellsForPanel([])).toEqual([]);
   });
 
   it('has a title for each of the core\'s smell codes, no more and no fewer', () => {
     expect(SMELL_GROUPS.map((g) => g.code).sort()).toEqual(
-      ['dormant-not-next', 'falsified-dependency', 'gating-violation', 'orphan-bet', 'overdue-bet', 'requires-open-milestone', 'unreached-fixed-point'].sort()
+      [
+        'dormant-not-next', 'falsified-dependency', 'gating-violation', 'orphan-bet', 'overdue-bet', 'requires-open-milestone', 'unreached-fixed-point',
+        'starts-before-prerequisite', 'active-without-start', 'planned-past-deadline',
+      ].sort()
     );
   });
 });

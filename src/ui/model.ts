@@ -606,6 +606,9 @@ export const SMELL_GROUPS: readonly { code: SmellCode; title: string }[] = [
   { code: 'falsified-dependency', title: 'Active on falsified assumptions' },
   { code: 'requires-open-milestone', title: 'Active, but requires a milestone not reached' },
   { code: 'overdue-bet', title: 'Past its deadline while active' },
+  { code: 'starts-before-prerequisite', title: 'Starts before what it follows ends' },
+  { code: 'planned-past-deadline', title: 'Planned to end after its deadline' },
+  { code: 'active-without-start', title: 'Active, with no start date' },
   { code: 'orphan-bet', title: 'No serves chain to a fixed point' },
   { code: 'unreached-fixed-point', title: 'Fixed point nothing serves' },
   { code: 'dormant-not-next', title: 'Dormant, and no bet\'s next' },
@@ -641,21 +644,25 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 /** The peek card of a node: a note, a free card or a frame. Null for what has none (an "AND" junction). */
+/**
+ * A note's peek card (the graph's and the timeline's): kind · id · status and a date, the title, the first smell.
+ * `date` replaces the default date (a bet's deadline, an assumption's verify-by): the timeline shows a bar's dates.
+ */
+export function notePeek(n: GraphNode, title: string, smells: readonly Smell[], date?: string | null): Peek {
+  const dated = date !== undefined ? date : n.type === 'bet' ? n.deadline && `Due ${n.deadline.slice(0, 10)}` : n.type === 'assumption' ? n.verifyBy && `Verify by ${n.verifyBy.slice(0, 10)}` : null;
+  const first = smells[0] && (SMELL_GROUPS.find((g) => g.code === smells[0].code)?.title ?? smells[0].message);
+  return {
+    kind: KIND_LABEL[n.type] ?? n.type,
+    id: n.id ?? n.basename,
+    meta: [n.status, dated].filter(Boolean).join(' · '),
+    title,
+    smell: first ? `${first}${smells.length > 1 ? ` +${smells.length - 1}` : ''}` : null,
+    tone: n.status ? `gs-status--${n.status}` : `gs-kind--${n.type}`,
+  };
+}
+
 export function peekOf(node: GraphFlowNode): Peek | null {
-  if (isStrategyNode(node)) {
-    const n = node.data.node;
-    const date = n.type === 'bet' ? n.deadline && `Due ${n.deadline.slice(0, 10)}` : n.type === 'assumption' ? n.verifyBy && `Verify by ${n.verifyBy.slice(0, 10)}` : null;
-    const smells = node.data.smells;
-    const first = smells[0] && (SMELL_GROUPS.find((g) => g.code === smells[0].code)?.title ?? smells[0].message);
-    return {
-      kind: KIND_LABEL[n.type] ?? n.type,
-      id: n.id ?? n.basename,
-      meta: [n.status, date].filter(Boolean).join(' · '),
-      title: node.data.title,
-      smell: first ? `${first}${smells.length > 1 ? ` +${smells.length - 1}` : ''}` : null,
-      tone: n.status ? `gs-status--${n.status}` : `gs-kind--${n.type}`,
-    };
-  }
+  if (isStrategyNode(node)) return notePeek(node.data.node, node.data.title, node.data.smells);
   if (isCardNode(node)) {
     const card = node.data.card;
     const title = card.kind === 'text' ? card.text.trim().split(/\r?\n/)[0] || '(empty card)' : card.kind === 'note-ref' ? card.file.replace(/^.*\//, '').replace(/\.md$/, '') : card.url;

@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { planIntent } from '../../src/core/edits';
+import { buildGraph } from '../../src/core/graph';
+import { MemoryAdapter } from '../../src/core/memory-adapter';
+import { MemoryVault } from '../../src/core/memory-vault';
+import { isPlanError } from '../../src/core/plan';
+import { runWrites } from '../../src/core/writes';
 import * as create from '../../src/obsidian/create';
 import { resetObsidianMock, setToday } from '../mocks/obsidian';
 import { FakeVault, makeApp } from '../support/fake-app';
@@ -105,5 +111,31 @@ describe('notes created by the plugin build a clean graph', () => {
     expect(graph.edges.map((e) => `${e.kind}:${e.from}>${e.to}`)).toEqual(['assumption:B-1>A-1']);
     // No `serves` yet is the orphan smell's business, not a schema issue.
     expect(graph.issues).toEqual([]);
+  });
+});
+
+describe('notes after the timeline\'s edits still build a clean graph (timeline T2)', () => {
+  it('reschedule (moved, cascade, alone, estimate), undo, status changes and a replaced deadline add no issue', async () => {
+    const vault = new MemoryVault(migratedTestVault());
+    const graph = async () => buildGraph(await new MemoryAdapter(vault.files).readNotes());
+    const baseline = await graph();
+    const known = new Set(baseline.issues.map((i) => JSON.stringify(i)));
+    const run = async (intent: Parameters<typeof planIntent>[0]) => {
+      const plan = planIntent(intent, { graph: await graph(), vault, today: '2026-10-01' });
+      if (isPlanError(plan)) throw new Error(plan.error);
+      expect((await runWrites(plan.writes, vault)).error).toBeNull();
+      return plan;
+    };
+    const moved = await run({ kind: 'reschedule', key: 'B-3', deltaStart: 21, deltaEstimate: 0, alone: false }); // B-4 follows
+    await run({ kind: 'reschedule', key: 'B-4', deltaStart: -7, deltaEstimate: 14, alone: true });
+    await run({ kind: 'reschedule', key: 'B-7', deltaStart: 0, deltaEstimate: 7, alone: false });
+    await run({ kind: 'restore-schedule', values: moved.undo! });
+    await run({ kind: 'set-status', key: 'B-1', status: 'won' });
+    await run({ kind: 'set-status', key: 'B-1', status: 'active' });
+    await run({ kind: 'set-status', key: 'B-8', status: 'active' });
+    await run({ kind: 'set-date', key: 'B-4', value: '2027-07-01' });
+    const after = await graph();
+    expect(after.issues.filter((i) => !known.has(JSON.stringify(i)))).toEqual([]);
+    expect(after.edges.map((e) => e.key).sort()).toEqual(baseline.edges.map((e) => e.key).sort());
   });
 });

@@ -23,6 +23,9 @@ export type MountFn = (el: HTMLElement, host: GraphHost) => MountedGraph;
  * unloading the file (switching files or closing the tab) unmounts React and writes any moved
  * positions still pending before the file is let go.
  */
+/** The local-storage key for which view the graph tab shows on this device (T4). */
+const VIEW_KIND_KEY = 'strategy-bet-creator:view';
+
 export class StrategyGraphView extends FileView {
   private session: GraphSession | null = null;
   private mounted: MountedGraph | null = null;
@@ -116,6 +119,9 @@ export class StrategyGraphView extends FileView {
       pickNote: (onPick) => new FilePickerModal(this.app, this.app.vault.getMarkdownFiles(), (note) => onPick(note.path)).open(),
       droppedNotes: (event) => this.droppedNotes(event),
       phone: Platform.isPhone,
+      // Graph | Timeline (T4): remembered per device, in Obsidian's local storage for this vault, never in the `.gsmap`.
+      view: () => (this.app.loadLocalStorage?.(VIEW_KIND_KEY) === 'timeline' ? 'timeline' : 'graph'),
+      setView: (view) => this.app.saveLocalStorage?.(VIEW_KIND_KEY, view),
     });
     session.loadMap(await this.app.vault.read(file));
     await session.rebuild();

@@ -16,7 +16,7 @@ import { localToday } from '../src/ui/model';
 import { mountGraph } from '../src/ui/mount';
 
 const params = new URLSearchParams(location.search);
-const vaultName = params.get('vault') === 'legacy' ? 'legacy' : 'planned';
+const vaultName = params.get('vault') === 'legacy' ? 'legacy' : params.get('vault') === 'timeline' ? 'timeline' : 'planned';
 const files: Record<string, string> = { ...vaults[vaultName] };
 // ?layout=auto drops the saved positions, to see the automatic layout (D19) on the whole vault.
 let gsmapText = params.get('layout') === 'auto' ? withoutPositions(files[GSMAP_PATH] ?? '') : files[GSMAP_PATH] ?? '';
@@ -42,6 +42,13 @@ if (phone) {
 }
 const mounted = mountGraph(document.getElementById('content')!, {
   phone,
+  // ?view=timeline opens the timeline (T4); a switch is remembered in the URL, as Obsidian remembers it per device.
+  view: () => (params.get('view') === 'timeline' ? 'timeline' : 'graph'),
+  setView: (view) => {
+    if (view === 'timeline') params.set('view', 'timeline');
+    else params.delete('view');
+    history.replaceState(null, '', `?${params.toString()}`);
+  },
   move: (updates) => session.move(updates),
   resetPositions: () => session.resetPositions(),
   editMap: (op) => session.editMap(op),
@@ -148,6 +155,8 @@ const api = {
   opened: () => opened,
   hovered: () => hovered,
   flush: () => session.flush(),
+  /** Show the graph or the timeline, as the toggle does. */
+  setView: (view: 'graph' | 'timeline') => mounted.setView(view),
 };
 window.gsDev = api;
 

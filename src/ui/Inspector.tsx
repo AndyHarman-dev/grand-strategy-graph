@@ -4,6 +4,8 @@ import type { Intent } from '../core/edits';
 import { sectionText, splitFrontmatter, type RelationField } from '../core/writes';
 import type { EditOutcome } from '../core/perform';
 import { RELATIONS, statusesFor, targetsOf, type Graph, type GraphNode } from '../core/schema';
+import { formatDuration, parseDuration, toDay } from '../core/duration';
+import { estimateOf, LOCKED_STATUSES } from '../core/timeline';
 import { titleOf } from './model';
 
 export interface InspectorProps {
@@ -120,6 +122,7 @@ export function Inspector({ graph, node, perform, readNote, renderNote, onOpenNo
             />
           </label>
         )}
+        {node.type === 'bet' && <ScheduleFields node={node} editable={editable} run={run} />}
         {node.type === 'bet' && (
           <TextField
             label="Expected result"
@@ -308,4 +311,61 @@ function NoteBody({ path, readNote, renderNote, version }: { path: string; readN
     };
   }, [path, renderNote, readNote, version]);
   return renderNote || !readNote ? <div className="gs-inspector-body markdown-rendered" ref={el} /> : <pre className="gs-inspector-body gs-inspector-text">{text ?? ''}</pre>;
+}
+
+/**
+ * A bet's Started, Estimate and Ended (timeline T4). Changing Started or Estimate is a reschedule, with what follows it
+ * (`cascade`); a bet with no start date gets its first one here. Ended is set by the status and only shown.
+ */
+function ScheduleFields({ node, editable, run }: { node: GraphNode; editable: boolean; run: (intent: Intent) => Promise<EditOutcome> }) {
+  const started = toDay(node.started);
+  const estimate = estimateOf(node);
+  const locked = LOCKED_STATUSES.includes(node.status ?? '');
+  const shownEstimate = node.estimate ?? (estimate.source === 'deadline' ? formatDuration(estimate.days) : '');
+  const [estimateText, setEstimateText] = useState(shownEstimate);
+  useEffect(() => setEstimateText(shownEstimate), [shownEstimate, node.key]);
+  const estimateBad = estimateText.trim() !== '' && parseDuration(estimateText) === null;
+  return (
+    <>
+      <label>
+        Started
+        <input
+          type="date"
+          key={`${node.key}:started:${node.started ?? ''}`}
+          defaultValue={started === null ? '' : node.started!.slice(0, 10)}
+          disabled={!editable || locked}
+          title={locked ? `This bet is ${node.status}: it stays where it ended` : 'Moves what follows it too'}
+          onBlur={(event) => {
+            const day = toDay(event.target.value);
+            if (day === null || day === started) return;
+            if (started === null) void run({ kind: 'set-date', key: node.key, value: event.target.value, field: 'started' });
+            else void run({ kind: 'reschedule', key: node.key, deltaStart: day - started, deltaEstimate: 0, alone: false });
+          }}
+        />
+      </label>
+      <label>
+        Estimate
+        <input
+          value={estimateText}
+          placeholder={estimate.source === 'default' ? `${formatDuration(estimate.days)} (default)` : '6w'}
+          aria-invalid={estimateBad}
+          disabled={!editable || locked || started === null}
+          title={started === null ? 'Set Started first' : 'A duration: 6w, 10d, 3m. Moves what follows it too'}
+          onChange={(event) => setEstimateText(event.target.value)}
+          onKeyDown={(event) => event.key === 'Enter' && (event.target as HTMLInputElement).blur()}
+          onBlur={() => {
+            const days = parseDuration(estimateText);
+            if (days === null || days === estimate.days) return setEstimateText(shownEstimate);
+            void run({ kind: 'reschedule', key: node.key, deltaStart: 0, deltaEstimate: days - estimate.days, alone: false });
+          }}
+        />
+      </label>
+      {node.ended && (
+        <label>
+          Ended
+          <input value={node.ended.slice(0, 10)} readOnly disabled />
+        </label>
+      )}
+    </>
+  );
 }

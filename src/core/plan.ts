@@ -27,6 +27,8 @@ export interface BetFormData<F extends FileRef = FileRef> {
   y: string;
   z: string;
   deadline: string;
+  /** Planned duration (`6w`, see `duration.ts`; timeline T3). Optional: empty writes no `estimate` key. */
+  estimate?: string;
   /** Direct parents: bets, milestones or fixed points. */
   servesFiles: F[];
   /** Far anchors: fixed points. Optional. */

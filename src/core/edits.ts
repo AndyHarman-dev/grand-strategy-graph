@@ -7,7 +7,11 @@
  *
  * Intents name notes by graph key, never by path, because that is what the graph knows.
  */
-import { planAssumption, planBet, planMilestone } from './actions';
+import { planAssumption, planBet, planMilestone, type ScheduleRestore } from './actions';
+import { cascade, isCascadeError } from './cascade';
+import { formatDelta, toDay } from './duration';
+import { formatScheduleText, type ScheduleChange } from './schedule-log';
+import { buildTimeline, LOCKED_STATUSES } from './timeline';
 import { BETS_FOLDER } from './constants';
 import { FALSIFIER_HEADING, FALSIFIER_PLACEHOLDER } from './content';
 import { readLinkField, resolveLinkpath } from './links';
@@ -22,6 +26,8 @@ export interface BetFields {
   y: string;
   z: string;
   deadline: string;
+  /** Planned duration (`6w`); optional (timeline T3). */
+  estimate?: string;
 }
 
 export interface AssumptionFields {
@@ -33,8 +39,11 @@ export interface AssumptionFields {
 export type Intent =
   /** The status pill: any status the note's type has. */
   | { kind: 'set-status'; key: string; status: string }
-  /** `deadline` of a bet or `verify-by` of an assumption, as `YYYY-MM-DD`; empty clears it. */
-  | { kind: 'set-date'; key: string; value: string }
+  /**
+   * `deadline` of a bet or `verify-by` of an assumption, as `YYYY-MM-DD`; empty clears it. With `field: 'started'`, the
+   * first start date of a bet that has none (timeline T9); a bet that has one is moved with `reschedule` instead.
+   */
+  | { kind: 'set-date'; key: string; value: string; field?: 'started' }
   /** `expected-result` of a bet, or the "How I'd Know It's False" section of an assumption. */
   | { kind: 'set-text'; key: string; field: 'expected-result' | 'falsifier'; value: string }
   | { kind: 'add-relation'; holder: string; field: RelationField; target: string }
@@ -43,6 +52,14 @@ export type Intent =
   | { kind: 'log'; key: string; text: string }
   /** One atomic action: the bet becomes `killed`, its `next` bet `active`, and both notes get a log line. */
   | { kind: 'kill-activate-next'; key: string }
+  /**
+   * Move a bet's start by `deltaStart` days and its estimate by `deltaEstimate` (timeline T2): what follows it moves
+   * too unless `alone` (`cascade.ts`). Writes `started`, `estimate` when it changes, and a log line per moved note;
+   * never `deadline` (T6).
+   */
+  | { kind: 'reschedule'; key: string; deltaStart: number; deltaEstimate: number; alone: boolean }
+  /** Undo of a reschedule (T13): the given values written back, and "Reschedule undone." logged on each note. */
+  | { kind: 'restore-schedule'; values: ScheduleRestore[] }
   /** The assumption becomes `falsified`; the bets leaning on it are flagged by the graph's smells. */
   | { kind: 'falsify'; key: string }
   /** A bet serving `serves`, or the sequel of `sequelOf` (which then gets it as `next`, and its `serves` when none are given). */
@@ -72,6 +89,28 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A refusal when `value` is filled in but is not `YYYY-MM-DD`: a date is written into frontmatter as it is. */
 const badDateIn = (value: string): PlanError | null => (value.trim() && !DATE.test(value.trim()) ? fail(`"${value.trim()}" is not a date (YYYY-MM-DD).`) : null);
 
+const NO_CHANGE: Omit<ScheduleChange, 'kind'> = { delta: null, from: {}, to: {}, cause: null, status: null };
+
+/**
+ * What else a bet's status change writes (timeline T2): becoming won or killed sets `ended` and logs the status (the
+ * end of a closed bet, T15); leaving won or killed empties `ended`; going from dormant to active sets `started`, since a
+ * dormant bet's `started` is only the day it was written.
+ */
+function statusSideWrites(bet: GraphNode, status: string, today: string): PlannedWrite[] {
+  const writes: PlannedWrite[] = [];
+  const closing = LOCKED_STATUSES.includes(status);
+  const wasClosed = LOCKED_STATUSES.includes(bet.status ?? '');
+  if (closing) {
+    // Won ↔ killed keeps the day it ended (when it has one): only the status line is new.
+    if (!wasClosed || toDay(bet.ended) === null) writes.push({ kind: 'set-field', path: bet.path, field: 'ended', value: today });
+    writes.push({ kind: 'append-log', path: bet.path, line: logLine(today, formatScheduleText({ ...NO_CHANGE, kind: 'status', status: status as 'won' | 'killed' })) });
+  } else if (wasClosed && bet.frontmatter.ended != null && bet.frontmatter.ended !== '') {
+    writes.push({ kind: 'set-field', path: bet.path, field: 'ended', value: null });
+  }
+  if (bet.status === 'dormant' && status === 'active') writes.push({ kind: 'set-field', path: bet.path, field: 'started', value: today });
+  return writes;
+}
+
 /** The plan with the note it creates named (`B-9 Title.md` is `B-9`), and not opened: the graph stays in front. */
 function stayingPut(plan: ActionPlan): ActionPlan {
   const made = plan.writes.find((w) => w.kind === 'create' && w.path === plan.open);
@@ -93,20 +132,32 @@ export function planIntent(intent: Intent, env: EditEnv): ActionPlan | PlanError
       if (!allowed) return fail(`${label(n)} is a ${n.type}: it has no status.`);
       if (!allowed.includes(intent.status)) return fail(`"${intent.status}" is not a status of a ${n.type} (${allowed.join(', ')}).`);
       if (n.status === intent.status) return done([], `${label(n)} is already ${intent.status}.`);
-      return done([{ kind: 'set-field', path: n.path, field: 'status', value: intent.status }], `${label(n)} is now ${intent.status}.`);
+      const writes: PlannedWrite[] = [{ kind: 'set-field', path: n.path, field: 'status', value: intent.status }];
+      if (n.type === 'bet') writes.push(...statusSideWrites(n, intent.status, env.today));
+      return done(writes, `${label(n)} is now ${intent.status}.`);
     }
 
     case 'set-date': {
       const n = need(intent.key);
       if (isPlanError(n)) return n;
+      if (intent.field === 'started') {
+        if (n.type !== 'bet') return fail(`${label(n)} is a ${n.type}: only a bet has a start date.`);
+        if (toDay(n.started) !== null) return fail(`${label(n)} already has a start date: reschedule it instead.`);
+        const value = intent.value.trim();
+        if (toDay(value) === null || !DATE.test(value)) return fail(`"${value}" is not a date (YYYY-MM-DD).`);
+        return done([{ kind: 'set-field', path: n.path, field: 'started', value }], `${label(n)}: started is ${value}.`);
+      }
       const field = n.type === 'bet' ? 'deadline' : n.type === 'assumption' ? 'verify-by' : null;
       if (!field) return fail(`${label(n)} is a ${n.type}: it has no ${n.type === 'milestone' ? 'date' : 'deadline or verify-by'}.`);
       const value = intent.value.trim();
       if (value && !DATE.test(value)) return fail(`"${value}" is not a date (YYYY-MM-DD).`);
-      return done(
-        [{ kind: 'set-field', path: n.path, field, value: value || null }],
-        value ? `${label(n)}: ${field} is ${value}.` : `${label(n)}: ${field} cleared.`
-      );
+      const writes: PlannedWrite[] = [{ kind: 'set-field', path: n.path, field, value: value || null }];
+      // A deadline replaced on purpose is logged: the timeline shows an extended bet's earlier deadline from it (T1).
+      const old = n.type === 'bet' && n.deadline && DATE.test(n.deadline.slice(0, 10)) ? n.deadline.slice(0, 10) : null;
+      if (old && value && old !== value) {
+        writes.push({ kind: 'append-log', path: n.path, line: logLine(env.today, formatScheduleText({ ...NO_CHANGE, kind: 'deadline', from: { deadline: old }, to: { deadline: value } })) });
+      }
+      return done(writes, value ? `${label(n)}: ${field} is ${value}.` : `${label(n)}: ${field} cleared.`);
     }
 
     case 'set-text': {
@@ -181,12 +232,67 @@ export function planIntent(intent: Intent, env: EditEnv): ActionPlan | PlanError
         [
           // The sequel first: a failure half-way leaves two active bets (flagged), never none.
           { kind: 'set-field', path: sequel.path, field: 'status', value: 'active' },
+          // Its `started` was only the day it was written: it starts now (timeline T2).
+          { kind: 'set-field', path: sequel.path, field: 'started', value: env.today },
           { kind: 'append-log', path: sequel.path, line: logLine(env.today, `Activated: ${linkTo(bet)} was killed.`) },
           { kind: 'set-field', path: bet.path, field: 'status', value: 'killed' },
+          { kind: 'set-field', path: bet.path, field: 'ended', value: env.today },
           { kind: 'append-log', path: bet.path, line: logLine(env.today, `Killed. Activating ${linkTo(sequel)}.`) },
         ],
         `${label(bet)} killed, ${label(sequel)} is active.`
       );
+    }
+
+    case 'reschedule': {
+      const n = need(intent.key);
+      if (isPlanError(n)) return n;
+      if (intent.deltaStart === 0 && intent.deltaEstimate === 0) return done([], 'Nothing to move.');
+      const result = cascade(env.graph, buildTimeline(env.graph, { today: env.today }), intent, env.today);
+      if (isCascadeError(result)) return fail(result.error);
+      const writes: PlannedWrite[] = [];
+      const undo: ScheduleRestore[] = [];
+      for (const move of result.moves) {
+        const m = node(move.key);
+        if (!m || !move.from || !move.to || !move.estimate) continue;
+        if (move.to.started !== move.from.started) writes.push({ kind: 'set-field', path: m.path, field: 'started', value: move.to.started });
+        if (move.to.estimate !== move.from.estimate) writes.push({ kind: 'set-field', path: m.path, field: 'estimate', value: move.to.estimate });
+        const estimate = { from: move.estimate.from, to: move.estimate.to };
+        const change: ScheduleChange =
+          move.delta === 0
+            ? { ...NO_CHANGE, kind: 'estimate', from: { estimate: estimate.from }, to: { estimate: estimate.to } }
+            : {
+                ...NO_CHANGE,
+                kind: move.cause === 'cascade' ? 'cascade' : move.cause === 'alone' ? 'alone' : 'moved',
+                delta: move.delta,
+                cause: move.cause === 'cascade' ? n.basename : null,
+                from: { started: move.from.started, estimate: estimate.from },
+                to: { started: move.to.started, estimate: estimate.to },
+              };
+        writes.push({ kind: 'append-log', path: m.path, line: logLine(env.today, formatScheduleText(change)) });
+        undo.push({ key: move.key, started: move.from.started, estimate: move.from.estimate });
+      }
+      const count = undo.length > 1 ? ` · ${undo.length} notes` : '';
+      const first = result.moves[0].estimate!;
+      const what = intent.deltaStart !== 0 ? `rescheduled ${formatDelta(intent.deltaStart)}` : `estimate ${first.from} → ${first.to}`;
+      return { ...done(writes, `${label(n)} ${what}${count}.`), undo };
+    }
+
+    case 'restore-schedule': {
+      const writes: PlannedWrite[] = [];
+      for (const value of intent.values) {
+        const n = need(value.key);
+        if (isPlanError(n)) return n;
+        if (n.type !== 'bet') return fail(`${label(n)} is a ${n.type}: only a bet has a schedule.`);
+        if (!DATE.test(value.started)) return fail(`"${value.started}" is not a date (YYYY-MM-DD).`);
+        // An estimate is restored as it was written, even one the graph flags (`invalid-duration`): Undo puts back what
+        // the reschedule replaced.
+        if (value.estimate !== null && typeof value.estimate !== 'string') return fail('The estimate to restore is not text.');
+        if (n.started !== value.started) writes.push({ kind: 'set-field', path: n.path, field: 'started', value: value.started });
+        if (n.estimate !== value.estimate) writes.push({ kind: 'set-field', path: n.path, field: 'estimate', value: value.estimate });
+        writes.push({ kind: 'append-log', path: n.path, line: logLine(env.today, formatScheduleText({ ...NO_CHANGE, kind: 'undone' })) });
+      }
+      if (!writes.length) return done([], 'Nothing to undo.');
+      return done(writes, `Reschedule undone${intent.values.length > 1 ? ` · ${intent.values.length} notes` : ''}.`);
     }
 
     case 'falsify': {
@@ -237,6 +343,7 @@ export function planIntent(intent: Intent, env: EditEnv): ActionPlan | PlanError
           y: intent.form.y.trim() || title,
           z: intent.form.z.trim(),
           deadline: intent.form.deadline.trim(),
+          ...(intent.form.estimate?.trim() ? { estimate: intent.form.estimate.trim() } : {}),
           servesFiles: serves.map(refOf),
           assumptionRows: [],
           // A sequel waits for its predecessor to be killed (`kill-activate-next` only starts a dormant one).

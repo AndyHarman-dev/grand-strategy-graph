@@ -1,4 +1,6 @@
+import { formatDuration, fromDay, toDay } from './duration';
 import type { Graph, GraphNode } from './schema';
+import { buildTimeline } from './timeline';
 
 export type SmellCode =
   | 'orphan-bet'
@@ -7,14 +9,20 @@ export type SmellCode =
   | 'falsified-dependency'
   | 'overdue-bet'
   | 'dormant-not-next'
-  | 'requires-open-milestone';
+  | 'requires-open-milestone'
+  | 'starts-before-prerequisite'
+  | 'active-without-start'
+  | 'planned-past-deadline';
 
 export interface Smell {
   code: SmellCode;
   /** Key of the node the smell is on. */
   node: string;
   message: string;
-  /** Keys of the nodes that cause it (assumptions for the two assumption smells, milestones for `requires-open-milestone`). */
+  /**
+   * Keys of the nodes that cause it (assumptions for the two assumption smells, milestones for `requires-open-milestone`,
+   * the notes that should end first for `starts-before-prerequisite`).
+   */
   related: string[];
 }
 
@@ -36,6 +44,10 @@ const datePart = (value: string) => value.slice(0, 10);
  * - `dormant-not-next`: a dormant bet that no bet names as its `next`
  * - `requires-open-milestone`: an active bet requires a milestone still `open` (D17): it started
  *   from a checkpoint that was not reached
+ * - `starts-before-prerequisite`: a running bet (active or extended) starts before a note it follows (finish → start,
+ *   timeline T3) ends
+ * - `active-without-start`: an active bet with no valid `started` (timeline T9)
+ * - `planned-past-deadline`: an unfinished bet whose planned end (`started + estimate`) is after its deadline (T6)
  *
  * "Active" means status `active` exactly. Output order: by node key, then code.
  */
@@ -77,6 +89,8 @@ export function findSmells(graph: Graph, { today }: SmellOptions): Smell[] {
     out.push({ code, node: node.key, message, related });
   const label = (n: GraphNode) => n.basename;
 
+  const timeline = buildTimeline(graph, { today });
+
   for (const node of graph.nodes) {
     if (node.type === 'fixed-point' && !served.has(node.key)) {
       add('unreached-fixed-point', node, `Nothing serves ${label(node)}.`);
@@ -87,8 +101,19 @@ export function findSmells(graph: Graph, { today }: SmellOptions): Smell[] {
     if (node.status === 'dormant' && !sequels.has(node.key)) {
       add('dormant-not-next', node, `${label(node)} is dormant but is no bet's next.`);
     }
+    const bar = timeline.bets.get(node.key);
+    if (bar && !bar.locked && !bar.unscheduled) {
+      const early = timeline.links.filter((l) => l.to === node.key && l.flagged).map((l) => nodes.get(l.from)).filter((n): n is GraphNode => !!n);
+      if (early.length) {
+        add('starts-before-prerequisite', node, `${label(node)} starts (${fromDay(bar.start)}) before ${early.map(label).join(', ')} ${early.length > 1 ? 'end' : 'ends'}.`, early.map((n) => n.key));
+      }
+      if (bar.deadline !== null && bar.plannedEnd > bar.deadline) {
+        add('planned-past-deadline', node, `${label(node)} is planned to end ${fromDay(bar.plannedEnd)}, ${formatDuration(bar.plannedEnd - bar.deadline)} after its deadline (${fromDay(bar.deadline)}).`);
+      }
+    }
     if (node.status !== 'active') continue;
 
+    if (toDay(node.started) === null) add('active-without-start', node, `${label(node)} is active but has no start date.`);
     if (node.deadline !== null && /^\d{4}-\d{2}-\d{2}/.test(node.deadline) && datePart(node.deadline) < today) {
       add('overdue-bet', node, `${label(node)} passed its deadline (${datePart(node.deadline)}) while active.`);
     }
