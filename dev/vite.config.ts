@@ -6,6 +6,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { legacyTestVault, plannedTestVault } from '../tools/test-vault';
+import { timelineVault } from '../tools/timeline-vault';
 
 const VIRTUAL = 'virtual:test-vault';
 
@@ -16,7 +17,7 @@ function testVault(): Plugin {
     resolveId: (id) => (id === VIRTUAL ? '\0' + VIRTUAL : null),
     load(id) {
       if (id !== '\0' + VIRTUAL) return null;
-      return `export default ${JSON.stringify({ planned: plannedTestVault(), legacy: legacyTestVault() })};`;
+      return `export default ${JSON.stringify({ planned: plannedTestVault(), legacy: legacyTestVault(), timeline: timelineVault() })};`;
     },
   };
 }

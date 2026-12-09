@@ -133,6 +133,15 @@ Release.
   them (`npx playwright test -g @visual --update-snapshots`) only for a deliberate visual change, and say so in the
   commit. They are Linux/Chromium baselines from cloud sessions; CI runs `--grep-invert @visual`.
 
+## Timeline view (plan `2026-12-06-strategy-timeline.md`, T4)
+
+- The graph tab's toolbar toggles Graph | Timeline (`mount.tsx` `StrategyView`; desktop only). The choice is per device
+  (local storage), `?view=timeline` on the dev page. The timeline writes nothing to the `.gsmap`.
+- `src/ui/timeline-model.ts` is the pure geometry (unit-tested); `StrategyTimeline.tsx` draws it. Every schedule
+  change is a `reschedule` intent previewed by `cascade` (the drag, the end handle, Reschedule…, the inspector), and
+  the toast's Undo is `restore-schedule`. The note menu lives in `src/ui/note-menu.ts`, shared with the graph.
+- Its fixture is `tools/timeline-vault.ts` (`?vault=timeline`), not `test-vault/`; e2e is `tests/e2e/timeline.spec.ts`.
+
 ## Gotchas
 
 - `obsidian.d.ts` types `moment` as a non-callable namespace under TS 7; use `today()` from

@@ -1,0 +1,415 @@
+/*
+ * Strategy timeline (plan 2026-12-06-strategy-timeline.md, T4). It sits in a `.gs-graph` box, so it shares the graph's
+ * colour roles (--gs-accent, --gs-ok, …), its toolbar buttons, inspector, menus and toast. Bars take the bet node
+ * colours of Phase 5b: active accent, dormant faded, won green, killed red, extended blue.
+ */
+
+.gs-timeline {
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.gs-view-toggle {
+  display: inline-flex;
+}
+.gs-view-toggle .gs-toolbar-button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.gs-view-toggle .gs-toolbar-button:last-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  margin-left: -1px;
+}
+
+.gs-timeline .gs-tl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  position: relative;
+  z-index: 20;
+}
+.gs-tl-zoom {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.gs-tl-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.gs-tl-canvas.is-dragging,
+.gs-tl-canvas.is-dragging * {
+  cursor: grabbing !important;
+}
+.gs-tl-svg {
+  display: block;
+  font-size: 12px;
+  font-family: var(--font-interface, sans-serif);
+}
+
+/* The ruler: a context row (month / year / decade) over a unit row. */
+.gs-tl-ruler-bg {
+  fill: var(--background-primary);
+}
+.gs-tl-ruler-edge,
+.gs-tl-tick {
+  stroke: var(--background-modifier-border);
+}
+.gs-tl-tick--context {
+  stroke: var(--text-faint);
+  stroke-opacity: 0.5;
+}
+.gs-tl-ruler-context {
+  fill: var(--text-normal);
+  font-weight: 600;
+}
+.gs-tl-ruler-unit {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+.gs-tl-today {
+  stroke: var(--gs-bad);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+.gs-tl-today-label {
+  fill: var(--gs-bad);
+  /* A halo in the background colour, so a month name under it doesn't show through. */
+  paint-order: stroke;
+  stroke: var(--background-primary);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* Bands: one per route, a header with the route's name (left) and its fixed point (right, T1). */
+.gs-tl-band-bg {
+  fill: var(--background-primary);
+}
+.gs-tl-band-bg.is-odd {
+  fill: var(--background-secondary);
+}
+.gs-tl-band-edge {
+  stroke: var(--background-modifier-border);
+}
+.gs-tl-band-label {
+  pointer-events: none;
+}
+.gs-tl-label-bg {
+  fill: var(--background-primary);
+  stroke: var(--background-modifier-border);
+}
+.gs-tl-band-label text {
+  fill: var(--text-normal);
+  font-weight: 600;
+}
+.gs-tl-chip {
+  cursor: pointer;
+}
+.gs-tl-chip rect {
+  fill: color-mix(in srgb, var(--gs-c) 14%, var(--background-primary));
+  stroke: var(--gs-c);
+}
+.gs-tl-chip text {
+  fill: var(--text-normal);
+  font-weight: 600;
+}
+.gs-tl-chip.is-selected rect {
+  stroke-width: 2;
+  stroke: var(--interactive-accent);
+}
+
+/* Milestones (T2): a diamond in the header at their date, a guide line down through the band. */
+.gs-tl-milestone {
+  --gs-c: var(--gs-info);
+  cursor: pointer;
+}
+.gs-tl-milestone.gs-status--reached {
+  --gs-c: var(--gs-ok);
+}
+.gs-tl-diamond {
+  fill: var(--background-primary);
+  stroke: var(--gs-c);
+  stroke-width: 2;
+}
+.gs-tl-milestone.gs-status--reached .gs-tl-diamond {
+  fill: var(--gs-c);
+}
+.gs-tl-milestone.is-undated .gs-tl-diamond {
+  stroke-dasharray: 3 2;
+}
+.gs-tl-milestone.is-selected .gs-tl-diamond {
+  stroke: var(--interactive-accent);
+  stroke-width: 3;
+}
+.gs-tl-guide {
+  stroke: var(--gs-c);
+  stroke-dasharray: 4 3;
+  stroke-opacity: 0.7;
+}
+.gs-tl-milestone-label {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Bars */
+.gs-tl-bar {
+  --gs-c: var(--gs-quiet);
+}
+.gs-timeline .gs-tl-bar.gs-status--active {
+  --gs-c: var(--gs-accent);
+}
+.gs-timeline .gs-tl-bar.gs-status--won {
+  --gs-c: var(--gs-ok);
+}
+.gs-timeline .gs-tl-bar.gs-status--killed {
+  --gs-c: var(--gs-bad);
+}
+.gs-timeline .gs-tl-bar.gs-status--extended {
+  --gs-c: var(--gs-info);
+}
+.gs-timeline .gs-tl-bar.gs-status--dormant {
+  --gs-c: var(--gs-quiet);
+  opacity: 0.75;
+}
+.gs-tl-bar-body {
+  fill: color-mix(in srgb, var(--gs-c) 14%, var(--background-primary));
+  stroke: var(--gs-c);
+  stroke-width: 1.5;
+}
+.gs-tl-bar-elapsed {
+  fill: color-mix(in srgb, var(--gs-c) 38%, var(--background-primary));
+}
+.gs-tl-bar.is-unscheduled .gs-tl-bar-body {
+  fill: transparent;
+  stroke-dasharray: 5 3;
+}
+.gs-tl-bar.is-locked .gs-tl-bar-label {
+  fill: var(--text-muted);
+}
+.gs-tl-bar.gs-status--killed .gs-tl-bar-label {
+  text-decoration: line-through;
+}
+.gs-tl-bar.is-selected .gs-tl-bar-body {
+  stroke: var(--interactive-accent);
+  stroke-width: 3;
+}
+.gs-tl-bar.is-draggable {
+  cursor: grab;
+}
+.gs-tl-bar.is-moved .gs-tl-bar-body {
+  stroke-width: 2.5;
+}
+.gs-tl-end-handle {
+  fill: transparent;
+  cursor: ew-resize;
+}
+.gs-tl-bar.is-draggable:hover .gs-tl-end-handle {
+  fill: color-mix(in srgb, var(--gs-c) 45%, transparent);
+}
+.gs-tl-bar-label {
+  fill: var(--text-normal);
+  pointer-events: none;
+}
+.gs-tl-bar-label.is-outside {
+  fill: var(--text-muted);
+}
+.gs-tl-ghost {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+/* Past the estimate: amber hatching. Past the deadline: red. */
+.gs-tl-hatch-bg--overrun {
+  fill: color-mix(in srgb, var(--gs-wait) 18%, var(--background-primary));
+}
+.gs-tl-hatch-line--overrun {
+  stroke: var(--gs-wait);
+  stroke-width: 2.5;
+}
+.gs-tl-hatch-bg--late {
+  fill: color-mix(in srgb, var(--gs-bad) 16%, var(--background-primary));
+}
+.gs-tl-hatch-line--late {
+  stroke: var(--gs-bad);
+  stroke-width: 2.5;
+}
+.gs-tl-overrun,
+.gs-tl-late {
+  opacity: 0.85;
+}
+
+/* The deadline flag, and the deadline before an extension (dashed). */
+.gs-tl-deadline line {
+  stroke: var(--text-normal);
+  stroke-width: 1.5;
+}
+.gs-tl-deadline path {
+  fill: var(--text-normal);
+}
+.gs-tl-previous-deadline {
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+.gs-tl-badge circle {
+  fill: var(--gs-bad);
+}
+.gs-tl-badge text {
+  fill: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+/* Links: finish → start elbows (T3); red and dashed when the later bet starts too early. */
+.gs-tl-link {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+.gs-tl-link.is-flagged {
+  stroke: var(--gs-bad);
+  stroke-dasharray: 5 3;
+}
+.gs-tl-arrowhead {
+  fill: var(--text-faint);
+}
+.gs-tl-arrowhead.is-flagged {
+  fill: var(--gs-bad);
+}
+
+/* Assumptions (T11): a diamond on the host bar at verify-by, in its status colour. */
+.gs-tl-assumption {
+  --gs-c: var(--gs-quiet);
+  fill: var(--gs-c);
+  stroke: var(--background-primary);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+.gs-timeline .gs-tl-assumption.gs-status--unverified {
+  --gs-c: var(--gs-wait);
+}
+.gs-timeline .gs-tl-assumption.gs-status--confirmed {
+  --gs-c: var(--gs-ok);
+}
+.gs-timeline .gs-tl-assumption.gs-status--falsified {
+  --gs-c: var(--gs-bad);
+}
+.gs-tl-assumption.is-selected {
+  stroke: var(--interactive-accent);
+  stroke-width: 2.5;
+}
+
+/* What floats over the drawing: the inspector, menus, dialogs, the drag hint. */
+.gs-tl-overlay {
+  cursor: default;
+}
+.gs-timeline .gs-inspector-panel {
+  position: absolute;
+  top: 52px;
+  right: 10px;
+  max-height: calc(100% - 62px);
+  display: flex;
+  z-index: 15;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+}
+.gs-tl-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 16;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+}
+.gs-tl-drag-hint {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-small, 13px);
+  pointer-events: none;
+}
+.gs-tl-drag-smell {
+  color: var(--gs-bad);
+}
+
+/* The Reschedule… dialog (both views), and the toast's Undo. */
+.gs-reschedule {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 380px;
+  max-width: calc(100vw - 40px);
+  padding: 10px 12px;
+}
+.gs-reschedule h3 {
+  margin: 0;
+  font-size: var(--font-ui-medium, 14px);
+}
+.gs-reschedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.gs-reschedule-label {
+  width: 64px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small, 13px);
+}
+.gs-reschedule-moves,
+.gs-reschedule-smells,
+.gs-reschedule-writes ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--font-ui-small, 13px);
+}
+.gs-reschedule-locked,
+.gs-reschedule-writes {
+  color: var(--text-muted);
+}
+.gs-reschedule-smells,
+.gs-reschedule-error {
+  color: var(--text-error);
+  margin: 0;
+}
+.gs-reschedule-buttons {
+  display: flex;
+  gap: 8px;
+}
+.gs-toast-action {
+  margin-left: 10px;
+  padding: 0 8px;
+  height: auto;
+  font-weight: 600;
+}

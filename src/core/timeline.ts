@@ -128,6 +128,20 @@ export interface Timeline {
   cycles: { from: string; to: string }[];
   /** First and last day anything is drawn on (today included). */
   span: { start: number; end: number };
+  /** The logs it was built with, so a preview (`cascade`) is built from the same ones. */
+  logs?: ReadonlyMap<string, readonly ScheduleEntry[]>;
+}
+
+/**
+ * A bet's planned duration in days: its `estimate`, else `deadline − started` (T15), else `DEFAULT_ESTIMATE_DAYS`.
+ * The inspector and the reschedule dialog use it to turn a new estimate into a change.
+ */
+export function estimateOf(node: GraphNode): { days: number; source: EstimateSource } {
+  const written = parseDuration(node.estimate);
+  if (written !== null) return { days: written, source: 'estimate' };
+  const [started, deadline] = [toDay(node.started), toDay(node.deadline)];
+  if (started !== null && deadline !== null && deadline > started) return { days: deadline - started, source: 'deadline' };
+  return { days: DEFAULT_ESTIMATE_DAYS, source: 'default' };
 }
 
 const labelOf = (n: GraphNode) => n.id ?? n.basename;
@@ -242,11 +256,7 @@ export function buildTimeline(graph: Graph, { today, logs }: TimelineOptions): T
       const started = toDay(node.started);
       const deadline = toDay(node.deadline);
       const unscheduled = started === null;
-      const fromEstimate = parseDuration(node.estimate);
-      let estimate = DEFAULT_ESTIMATE_DAYS;
-      let estimateSource: EstimateSource = 'default';
-      if (fromEstimate !== null) [estimate, estimateSource] = [fromEstimate, 'estimate'];
-      else if (started !== null && deadline !== null && deadline > started) [estimate, estimateSource] = [deadline - started, 'deadline'];
+      const { days: estimate, source: estimateSource } = estimateOf(node);
       const start = started ?? latestBefore(key) ?? todayDay;
       const plannedEnd = start + estimate;
       const locked = node.status !== null && LOCKED_STATUSES.includes(node.status);
@@ -348,5 +358,6 @@ export function buildTimeline(graph: Graph, { today, logs }: TimelineOptions): T
     bands,
     cycles,
     span: { start: Math.min(...days), end: Math.max(...days) },
+    ...(logs ? { logs } : {}),
   };
 }

@@ -9,7 +9,7 @@
  */
 import { planAssumption, planBet, planMilestone, type ScheduleRestore } from './actions';
 import { cascade, isCascadeError } from './cascade';
-import { formatDelta, parseDuration } from './duration';
+import { formatDelta, parseDuration, toDay } from './duration';
 import { formatScheduleText, type ScheduleChange } from './schedule-log';
 import { buildTimeline, LOCKED_STATUSES } from './timeline';
 import { BETS_FOLDER } from './constants';
@@ -39,8 +39,11 @@ export interface AssumptionFields {
 export type Intent =
   /** The status pill: any status the note's type has. */
   | { kind: 'set-status'; key: string; status: string }
-  /** `deadline` of a bet or `verify-by` of an assumption, as `YYYY-MM-DD`; empty clears it. */
-  | { kind: 'set-date'; key: string; value: string }
+  /**
+   * `deadline` of a bet or `verify-by` of an assumption, as `YYYY-MM-DD`; empty clears it. With `field: 'started'`, the
+   * first start date of a bet that has none (timeline T9); a bet that has one is moved with `reschedule` instead.
+   */
+  | { kind: 'set-date'; key: string; value: string; field?: 'started' }
   /** `expected-result` of a bet, or the "How I'd Know It's False" section of an assumption. */
   | { kind: 'set-text'; key: string; field: 'expected-result' | 'falsifier'; value: string }
   | { kind: 'add-relation'; holder: string; field: RelationField; target: string }
@@ -135,6 +138,13 @@ export function planIntent(intent: Intent, env: EditEnv): ActionPlan | PlanError
     case 'set-date': {
       const n = need(intent.key);
       if (isPlanError(n)) return n;
+      if (intent.field === 'started') {
+        if (n.type !== 'bet') return fail(`${label(n)} is a ${n.type}: only a bet has a start date.`);
+        if (toDay(n.started) !== null) return fail(`${label(n)} already has a start date: reschedule it instead.`);
+        const value = intent.value.trim();
+        if (toDay(value) === null || !DATE.test(value)) return fail(`"${value}" is not a date (YYYY-MM-DD).`);
+        return done([{ kind: 'set-field', path: n.path, field: 'started', value }], `${label(n)}: started is ${value}.`);
+      }
       const field = n.type === 'bet' ? 'deadline' : n.type === 'assumption' ? 'verify-by' : null;
       if (!field) return fail(`${label(n)} is a ${n.type}: it has no ${n.type === 'milestone' ? 'date' : 'deadline or verify-by'}.`);
       const value = intent.value.trim();

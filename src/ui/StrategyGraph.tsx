@@ -26,6 +26,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { relationCandidates, type Intent } from '../core/edits';
@@ -42,6 +43,8 @@ import { ReviewWalk, SmellsList, SmellsPanel } from './ReviewPanels';
 import { ActionSheet, DockCard, FreeItemDetails, Icon, PeekCard, PhoneToolbar, Sheet, useTouchGestures, usePhoneFrame, type PhoneFrame } from './Phone';
 import { reviewWalk, type WalkStep } from '../core/review-walk';
 import { PopupMenu, QuickCreate, Toast, type MenuItem, type QuickCreateKind } from './GraphMenus';
+import { noteMenuItems } from './note-menu';
+import { RescheduleDialog } from './Reschedule';
 import {
   CARD_DEFAULT_SIZE,
   CARD_TYPE,
@@ -123,6 +126,8 @@ export interface StrategyGraphProps {
    * panels; one finger pans, and nodes drag only with Edit layout on. Off: the desktop layout.
    */
   phone?: boolean;
+  /** The Graph | Timeline switch (T4), drawn first in the toolbar. */
+  viewToggle?: ReactNode;
 }
 
 const nodeTypes = { [NODE_TYPE]: StrategyNode, [CARD_TYPE]: CardNode, [FRAME_TYPE]: FrameNode, [JUNCTION_TYPE]: JunctionNode };
@@ -247,6 +252,7 @@ function Flow({
   phone = false,
   box,
   frame,
+  viewToggle,
 }: StrategyGraphProps & { placed: Record<string, GsPosition>; complete: boolean; box: RefObject<HTMLDivElement | null>; frame: PhoneFrame }) {
   const flow = useReactFlow<GraphFlowNode>();
   const store = useStoreApi<GraphFlowNode>();
@@ -864,54 +870,18 @@ function Flow({
    * A note's menu: the right-click menu, and the phone's actions sheet. On a phone the note opens in
    * the graph's place only (no split), and killing a bet asks first (`confirm`).
    */
+  const [rescheduling, setRescheduling] = useState<string | null>(null);
   const noteMenu = useCallback(
-    (n: Graph['nodes'][number], phone = false): MenuItem[] => {
-      const items: MenuItem[] = [];
-      const ask = (request: QuickCreateKind) => () => setCreate({ request, anchor: n.key });
-      if (perform) {
-        const sequel = graph.edges.find((e) => e.kind === 'next' && e.from === n.key);
-        const sequelNode = sequel && graph.nodes.find((g) => g.key === sequel.to);
-        if (n.type === 'bet') {
-          items.push({
-            label: 'New sequel bet',
-            disabled: sequel ? 'This bet already has a next sequel' : undefined,
-            run: ask({ kind: 'bet', heading: 'New sequel bet', serves: [], sequelOf: n.key }),
-          });
-        }
-        if (n.type === 'bet' || n.type === 'milestone' || n.type === 'fixed-point') {
-          items.push({ label: 'New bet serving this', run: ask({ kind: 'bet', heading: 'New bet serving this', serves: [n.key] }) });
-          items.push({ label: 'Add assumption', run: ask({ kind: 'assumption', heading: 'Add assumption', dependents: [n.key] }) });
-        }
-        if (n.type === 'bet') {
-          const why = !sequelNode
-            ? 'No next sequel to activate'
-            : n.status === 'killed' || n.status === 'won'
-              ? `This bet is already ${n.status}`
-              : sequelNode.status !== 'dormant'
-                ? `${sequelNode.id ?? sequelNode.basename} is not dormant`
-                : undefined;
-          items.push({
-            label: 'Kill → activate next',
-            disabled: why,
-            danger: true,
-            confirm: sequelNode ? `Kill ${n.id ?? n.basename} and activate ${sequelNode.id ?? sequelNode.basename}?` : undefined,
-            run: () => void perform({ kind: 'kill-activate-next', key: n.key }),
-          });
-        }
-        if (n.type === 'assumption') {
-          items.push({
-            label: 'Mark falsified',
-            disabled: n.status === 'falsified' ? 'Already falsified' : undefined,
-            run: () => void perform({ kind: 'falsify', key: n.key }),
-          });
-        }
-      }
-      if (onOpenNote) {
-        items.push({ label: 'Open note', run: () => onOpenNote(n.path, false) });
-        if (!phone) items.push({ label: 'Open in split', run: () => onOpenNote(n.path, true) });
-      }
-      return items;
-    },
+    (n: Graph['nodes'][number], phone = false): MenuItem[] =>
+      noteMenuItems(n, {
+        graph,
+        perform,
+        onOpenNote,
+        ask: (request, anchor) => setCreate({ request, anchor }),
+        // The phone's reschedule sheet comes with its timeline (T5).
+        ...(phone ? {} : { reschedule: setRescheduling }),
+        phone,
+      }),
     [graph, perform, onOpenNote]
   );
   /** What the details sheet opens on (by React Flow id); filled in further down, once the phone's state exists. */
@@ -1365,15 +1335,25 @@ function Flow({
             />
           </Panel>
         )}
+        {rescheduling && perform && !phone && (
+          <Panel position="bottom-center">
+            <RescheduleDialog graph={graph} bet={rescheduling} today={today ?? localToday()} perform={perform} onClose={() => setRescheduling(null)} />
+          </Panel>
+        )}
         {editor && editedItem && !phone && (
           <Panel position="bottom-center">
             <ItemEditor edited={editedItem} onOp={mapOp} onClose={() => setEditor(null)} />
           </Panel>
         )}
         {menu && <PopupMenu at={menu.at} items={menu.items} label={menu.label} onClose={closeMenu} />}
-        <Toast outcome={outcome} onDone={dismissOutcome} />
+        <Toast
+          outcome={outcome}
+          onDone={dismissOutcome}
+          action={outcome?.ok && outcome.undo && perform ? { label: 'Undo', run: () => void perform({ kind: 'restore-schedule', values: outcome.undo! }) } : null}
+        />
         {!phone && (
           <Panel position="top-left" className="gs-toolbar">
+            {viewToggle}
             {notices && notices.length > 0 && <Notices notices={notices} onOpenNote={onOpenNote} onOp={mapOp} />}
             <SmellsPanel graph={graph} smells={smells} onFocus={focusNode} />
             <button className="gs-toolbar-button" onClick={() => (walkKey === null ? startWalk() : setWalkKey(null))} aria-pressed={walkKey !== null}>

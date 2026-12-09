@@ -242,6 +242,7 @@ export class FakeWorkspaceApp {
         if (record.unmounted) throw new Error('render after unmount');
         record.renders.push({ state, reveal });
       },
+      setView: () => {},
       unmount: () => {
         if (record.unmounted) throw new Error('unmounted twice');
         record.unmounted = true;

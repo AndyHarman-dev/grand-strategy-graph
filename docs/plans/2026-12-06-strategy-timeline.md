@@ -237,6 +237,27 @@ existing e2e test needs changing for a reason other than the new toolbar button.
   (the moodboard had this bug: assert bars stay in the DOM mid-pan). `@visual` baselines for the timeline in both
   themes (deliberate, new).
 - **Unverified (user, local):** in Obsidian with the test vault, then the real vault after release (T7).
+- **Done (2026-12-09)**, with these deviations:
+  - **Separate fixture vault** (user's choice, 2026-12-09): `tools/timeline-vault.ts`, the dev page's
+    `?vault=timeline`. It holds every case: two routes, a cascade chain through a milestone, an extended bet with its
+    earlier deadline in the log, a bet planned past its deadline, a flagged overlap, a dormant undated sequel, a killed
+    bet without `ended`, an active bet without `started`, and assumption markers. `test-vault/`, its goldens and the
+    migrated-vault tests are untouched. `tests/timeline/timeline-vault.test.ts` checks it builds clean and shows each case.
+  - **The toggle's place is remembered per device** (Obsidian local storage, `strategy-bet-creator:view`), not in the
+    `.gsmap` or the view state. The dev page keeps it in the URL (`?view=`). Switching unmounts one view and mounts the
+    other: the graph's viewport is only ever read from the `.gsmap`, never written, so the escalation rule wasn't hit
+    (the e2e compares the `.gsmap` text and counts writes).
+  - **Graph notices aren't shown in the timeline** (unplaced notes, dangling links). They are about the canvas.
+  - **The note menu was extracted** to `src/ui/note-menu.ts` (`noteMenuItems`), so the graph and the timeline share
+    it; **Reschedule…** is in both. The dialog (`src/ui/Reschedule.tsx`) is the phone sheet's content, and on the
+    timeline it draws its preview live.
+  - **Logs are read from the notes** of won, killed and extended bets (`readNote` → `parseScheduleLog`), so ends and
+    earlier deadlines follow T15. Until they're read, the timeline draws with the fallbacks. `Timeline.logs` carries
+    them into `cascade`'s preview.
+  - `set-date` takes `field: 'started'` to give an undated bet its first start (inspector). It refuses on a dated bet:
+    that's a reschedule.
+  - The Undo toast keeps 8 s; clicking elsewhere on it dismisses it.
+  - **Not on the phone** (no toggle there until T5).
 
 ## Phase T5 — Timeline on the phone
 
@@ -339,6 +360,19 @@ navbar. Most of the surfaces exist; the gestures are new (time-only pinch).
     typecheck, `npm test` (511 passed), build, full e2e (92 passed; the 3 failures are `@visual`: the 2 that fail on the
     base commit in this image, and the phone portrait screenshot, which has no committed baseline). Golden diff as
     listed under T3. Unverified (user, local): the modal's Estimate field in Obsidian.
+- **2026-12-09**:
+  - The user chose a separate fixture vault for the timeline.
+  - **Phase T4 done** (deviations under "Done" in T4). Verification (cloud):
+    - typecheck, `npm test` (530 passed: 17 new in `tests/view/timeline-model.test.ts` and 2 in
+      `tests/timeline/timeline-vault.test.ts`), build;
+    - full e2e, same throwaway browser config: 101 passed. The 7 new tests in `tests/e2e/timeline.spec.ts` cover the
+      toggle both ways with the `.gsmap` unchanged, drag with the chain, Ctrl-drag alone, the end handle, the preview
+      equal to what's written, Undo, bars staying put mid-pan, Reschedule… and the inspector.
+    - `@visual`: new timeline baselines in light and dark. The four graph baselines that pass in this image were
+      refreshed to show the toggle (deliberate). The 3 failures are the same as on the base commit: inspector, smells
+      panel, phone portrait.
+  - Unverified (user, local): everything in Obsidian. That covers the view inside a real tab, the toggle remembered
+    across restarts, a drag with a trackpad, the inspector's Started and Estimate rows, and the theme colours.
 
 ## Decisions Log
 

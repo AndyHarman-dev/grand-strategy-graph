@@ -54,17 +54,33 @@ export function PopupMenu({ at, items, onClose, label }: { at: { x: number; y: n
   );
 }
 
-/** A message that fades: the outcome of the last edit. */
-export function Toast({ outcome, onDone }: { outcome: (EditOutcome & { id: number }) | null; onDone: () => void }) {
+/**
+ * A message that fades: the outcome of the last edit. With `action` (a reschedule's Undo, T13) it carries a button and
+ * stays longer; a click anywhere else on it dismisses it.
+ */
+export function Toast({ outcome, onDone, action }: { outcome: (EditOutcome & { id: number }) | null; onDone: () => void; action?: { label: string; run: () => void } | null }) {
   useEffect(() => {
     if (!outcome) return;
-    const timer = setTimeout(onDone, outcome.ok ? 4000 : 9000);
+    const timer = setTimeout(onDone, !outcome.ok ? 9000 : action ? 8000 : 4000);
     return () => clearTimeout(timer);
-  }, [outcome, onDone]);
+  }, [outcome, onDone, action]);
   if (!outcome) return null;
   return (
-    <div className={`gs-toast${outcome.ok ? '' : ' is-error'}`} role="status" aria-live="polite">
+    <div className={`gs-toast${outcome.ok ? '' : ' is-error'}`} role="status" aria-live="polite" onClick={action ? onDone : undefined}>
       {outcome.message}
+      {action && (
+        <button
+          type="button"
+          className="gs-toast-action"
+          onClick={(event) => {
+            event.stopPropagation();
+            onDone();
+            action.run();
+          }}
+        >
+          {action.label}
+        </button>
+      )}
     </div>
   );
 }

@@ -142,7 +142,7 @@ export function cascade(graph: Graph, timeline: Timeline, request: CascadeReques
       return to ? { ...n, started: to.started, estimate: to.estimate } : n;
     }),
   };
-  const preview = buildTimeline(previewGraph, { today });
+  const preview = buildTimeline(previewGraph, { today, logs: timeline.logs });
   const flaggedNow = new Set(timeline.links.filter((l) => l.flagged).map((l) => l.key));
   const newSmells = preview.links.filter((l) => l.flagged && !flaggedNow.has(l.key));
 
